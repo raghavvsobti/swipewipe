@@ -1,33 +1,35 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import React, { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Celebration } from '../components/Celebration';
 import { GradientButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
+import { PhotoGrid } from '../components/PhotoGrid';
+import { SelectionBar, SelectionHeader } from '../components/SelectionBar';
 import { deleteItems, type Item } from '../media';
 import { useStore } from '../store';
 import { colors, formatBytes, gradients } from '../theme';
 
 export function Trash({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const store = useStore();
   const [busy, setBusy] = useState(false);
   const [freed, setFreed] = useState<{ bytes: number; count: number } | null>(null);
   const [msg, setMsg] = useState('');
   const [open, setOpen] = useState<number | null>(null);
-  const gap = 6;
-  const cell = (width - 32 - gap * 2) / 3;
   const total = store.trash.reduce((a, t) => a + (t.size || 0), 0);
 
-  const empty = async () => {
-    if (!store.trash.length) return;
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const selecting = selected.size > 0;
+
+  const empty = async (only?: Item[]) => {
+    const items: Item[] = only ?? [...store.trash];
+    if (!items.length) return;
     setBusy(true);
     setMsg('');
-    const items: Item[] = [...store.trash];
+    setSelected(new Set());
     const ok = await deleteItems(items.map((i) => i.id));
     setBusy(false);
     if (ok) {
@@ -41,6 +43,14 @@ export function Trash({ onBack }: { onBack: () => void }) {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+      {selecting ? (
+        <SelectionHeader
+          count={selected.size}
+          total={store.trash.length}
+          onAll={() => setSelected(selected.size === store.trash.length ? new Set() : new Set(store.trash.map((i) => i.id)))}
+          onClear={() => setSelected(new Set())}
+        />
+      ) : (
       <View style={styles.header}>
         <Pressable onPress={() => { tap(); onBack(); }} hitSlop={12} style={styles.back}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
@@ -57,6 +67,7 @@ export function Trash({ onBack }: { onBack: () => void }) {
           </Pressable>
         )}
       </View>
+      )}
 
       {store.trash.length === 0 ? (
         <View style={styles.center}>
@@ -66,36 +77,46 @@ export function Trash({ onBack }: { onBack: () => void }) {
         </View>
       ) : (
         <>
-          <Text style={styles.tip}>Tap a photo to preview or restore it</Text>
-          <FlatList
-            data={store.trash}
-            keyExtractor={(i) => i.id}
-            numColumns={3}
-            columnWrapperStyle={{ gap }}
-            contentContainerStyle={{ paddingHorizontal: 16, gap, paddingBottom: 140 }}
-            renderItem={({ item, index }) => (
-              <Pressable
-                onPress={() => setOpen(index)}
-                style={({ pressed }) => [styles.cell, { width: cell, height: cell, opacity: pressed ? 0.6 : 1 }]}
-              >
-                <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
-                <View style={styles.cellTag}>
-                  <Text style={styles.cellText}>{formatBytes(item.size)}</Text>
-                </View>
-                {item.isVideo && <Ionicons name="play-circle" size={22} color="#fff" style={styles.play} />}
-              </Pressable>
-            )}
+          {!selecting && <Text style={styles.tip}>Tap to preview · long-press to select</Text>}
+          <PhotoGrid
+            items={store.trash}
+            selected={selected}
+            onSelect={setSelected}
+            onOpen={setOpen}
+            bottomPad={140}
           />
+          {selecting ? (
+            <SelectionBar
+              actions={[
+                {
+                  label: 'Restore',
+                  icon: 'arrow-undo',
+                  color: colors.keep,
+                  onPress: () => {
+                    store.restoreMany([...selected]);
+                    setSelected(new Set());
+                  },
+                },
+                {
+                  label: `Delete ${selected.size}`,
+                  icon: 'flame',
+                  color: colors.del,
+                  onPress: () => empty(store.trash.filter((i) => selected.has(i.id))),
+                },
+              ]}
+            />
+          ) : (
           <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
             {!!msg && <Text style={styles.msg}>{msg}</Text>}
             <GradientButton
               label={busy ? 'Deleting…' : `Delete ${store.trash.length} · ${formatBytes(total)}`}
               icon="flame"
               colorsList={gradients.del}
-              onPress={empty}
+              onPress={() => empty()}
               disabled={busy}
             />
           </View>
+          )}
         </>
       )}
 

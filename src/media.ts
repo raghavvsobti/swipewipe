@@ -261,6 +261,47 @@ export async function moveToAlbum(items: Item[], albumName: string, albumId?: st
   return out;
 }
 
+/** All photos and videos inside a phone album. */
+export async function getAlbumItems(albumId: string): Promise<Item[]> {
+  const out: Item[] = [];
+  let after: string | undefined;
+  for (let i = 0; i < 40; i++) {
+    const res = await ML.getAssetsAsync({
+      album: albumId,
+      first: 500,
+      after,
+      mediaType: [ML.MediaType.photo, ML.MediaType.video],
+      sortBy: [[ML.SortBy.creationTime, false]],
+    });
+    out.push(...res.assets.map(toItem));
+    if (!res.hasNextPage || !res.endCursor) break;
+    after = res.endCursor;
+  }
+  return out;
+}
+
+/** Renames a phone album by moving its files into a folder with the new name. */
+export async function renameAlbum(albumId: string, newName: string): Promise<Moved> {
+  const items = await getAlbumItems(albumId);
+  if (!items.length) return {};
+  if (!SwipeWipeMedia) throw new Error('Renaming needs Android 11 or newer');
+  const folder = await albumFolder(albumId);
+  const target = folder ? folder.replace(/[^/]+\/$/, `${newName}/`) : newName;
+  await SwipeWipeMedia.moveToFolder(items.map((i) => i.id), target);
+  albumTitles = null;
+  return refresh(items);
+}
+
+/** Removes an album without deleting photos: files go back to the camera folder. */
+export async function ungroupAlbum(albumId: string): Promise<Moved> {
+  const items = await getAlbumItems(albumId);
+  if (!items.length) return {};
+  if (!SwipeWipeMedia) throw new Error('Needs Android 11 or newer');
+  await SwipeWipeMedia.moveToFolder(items.map((i) => i.id), 'DCIM/Camera/');
+  albumTitles = null;
+  return refresh(items);
+}
+
 export function describeError(e: unknown): string {
   return isUserCancel(e) ? 'You tapped Deny, so nothing moved.' : `Move failed: ${errText(e)}`;
 }

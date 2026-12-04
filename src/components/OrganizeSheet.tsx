@@ -26,7 +26,14 @@ export type OrganizePick =
   | { type: 'album'; album: ML.Album }
   | { type: 'newAlbum'; name: string };
 
-type Props = { visible: boolean; item?: Item; onClose: () => void; onPick: (p: OrganizePick) => void; busy?: boolean };
+type Props = {
+  visible: boolean;
+  item?: Item;
+  count?: number;
+  onClose: () => void;
+  onPick: (p: OrganizePick) => void;
+  busy?: boolean;
+};
 
 /** Sort names so recently used ones come first, the rest keep their order. */
 function recentFirst<T>(list: T[], name: (x: T) => string, recent: string[]): T[] {
@@ -34,7 +41,8 @@ function recentFirst<T>(list: T[], name: (x: T) => string, recent: string[]): T[
   return [...list].sort((a, b) => (rank.get(name(a)) ?? 1e6) - (rank.get(name(b)) ?? 1e6));
 }
 
-export function OrganizeSheet({ visible, item, onClose, onPick, busy }: Props) {
+export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: Props) {
+  const bulk = (count ?? 0) > 0;
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const store = useStore();
@@ -81,11 +89,19 @@ export function OrganizeSheet({ visible, item, onClose, onPick, busy }: Props) {
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
           <View style={styles.grabber} />
           <ScrollView style={{ maxHeight: height * 0.8 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            <Text style={styles.title}>Organize</Text>
+            <Text style={styles.title}>{bulk ? `Organize ${count} items` : 'Organize'}</Text>
             <Text style={styles.sub}>
-              {currentAlbum ? `Now in gallery album "${currentAlbum}". ` : ''}It counts as kept.
+              {currentAlbum && !bulk ? `Now in gallery album "${currentAlbum}". ` : ''}It counts as kept.
             </Text>
 
+            {bulk ? (
+              <View style={styles.quickRow}>
+                <Pressable onPress={() => pick({ type: 'fav' })} style={[styles.quick, { borderColor: 'rgba(255,209,102,0.5)' }]}>
+                  <Ionicons name="star" size={20} color={colors.gold} />
+                  <Text style={styles.quickText}>Add all to Favorites</Text>
+                </Pressable>
+              </View>
+            ) : (
             <View style={styles.quickRow}>
               <Pressable onPress={() => pick({ type: 'fav' })} style={[styles.quick, { borderColor: 'rgba(255,209,102,0.5)' }]}>
                 <Ionicons name="star" size={20} color={colors.gold} />
@@ -100,6 +116,7 @@ export function OrganizeSheet({ visible, item, onClose, onPick, busy }: Props) {
                 <Text style={styles.quickText}>Gallery</Text>
               </Pressable>
             </View>
+            )}
 
             <Text style={styles.section}>CATEGORIES · PICK ONE OR MORE</Text>
             <View style={styles.wrapRow}>
@@ -172,7 +189,7 @@ export function OrganizeSheet({ visible, item, onClose, onPick, busy }: Props) {
                   </Pressable>
                 )}
                 {sortedAlbums.map((a) => {
-                  const here = a.id === item?.albumId;
+                  const here = !bulk && a.id === item?.albumId;
                   return (
                     <Pressable
                       key={a.id}

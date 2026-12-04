@@ -40,6 +40,13 @@ type Store = {
   movedTo: Record<string, string>;
   markSynced: (list: string | null, albumName: string, ids: string[], moved: Moved) => void;
   markListDone: (list: string, ids: string[]) => void;
+  trashMany: (items: Item[]) => void;
+  restoreMany: (ids: string[]) => void;
+  tagMany: (items: Item[], cats: string[]) => void;
+  favMany: (items: Item[]) => void;
+  untagMany: (list: string, ids: string[]) => void;
+  renameCategory: (from: string, to: string) => boolean;
+  renameAlbumRefs: (from: string, to: string) => void;
   autoAlbum: Record<string, boolean>;
   setAutoAlbum: (list: string, on: boolean) => void;
   recentCats: string[];
@@ -239,6 +246,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSynced((s) => ({ ...s, [list]: [...new Set([...(s[list] ?? []), ...ids])] }));
   }, []);
 
+  const trashMany = useCallback((items: Item[]) => {
+    setTrash((t) => items.reduce((acc, it) => addTo(acc, it), t));
+  }, []);
+
+  const restoreMany = useCallback((ids: string[]) => {
+    const set = new Set(ids);
+    setTrash((t) => t.filter((x) => !set.has(x.id)));
+  }, []);
+
+  const tagMany = useCallback((items: Item[], cats: string[]) => {
+    for (const it of items) addKept(it.id, 1);
+    setTagged((t) => {
+      const n = { ...t };
+      for (const c of cats) n[c] = items.reduce((acc, it) => addTo(acc, it), n[c] ?? []);
+      return n;
+    });
+    setRecentCats((r) => cats.reduce((acc, c) => bump(acc, c), r));
+  }, []);
+
+  const favMany = useCallback((items: Item[]) => {
+    for (const it of items) addKept(it.id, 1);
+    setFavorites((f) => items.reduce((acc, it) => addTo(acc, it), f));
+  }, []);
+
+  const untagMany = useCallback((list: string, ids: string[]) => {
+    const set = new Set(ids);
+    if (list === FAV_LIST) setFavorites((f) => f.filter((x) => !set.has(x.id)));
+    else setTagged((t) => ({ ...t, [list]: (t[list] ?? []).filter((x) => !set.has(x.id)) }));
+  }, []);
+
+  const renameKey = <T,>(rec: Record<string, T>, from: string, to: string): Record<string, T> => {
+    if (!(from in rec)) return rec;
+    const n = { ...rec };
+    n[to] = n[from];
+    delete n[from];
+    return n;
+  };
+
+  const renameCategory = useCallback(
+    (from: string, to: string) => {
+      const name = to.trim();
+      if (!name || name === from) return false;
+      if (categories.some((c) => c !== from && c.toLowerCase() === name.toLowerCase())) return false;
+      setCategories((c) => c.map((x) => (x === from ? name : x)));
+      setTagged((t) => renameKey(t, from, name));
+      setSynced((t) => renameKey(t, from, name));
+      setAutoAlbumState((t) => renameKey(t, from, name));
+      setRecentCats((r) => r.map((x) => (x === from ? name : x)));
+      return true;
+    },
+    [categories],
+  );
+
+  const renameAlbumRefs = useCallback((from: string, to: string) => {
+    setMovedTo((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v === from ? to : v])));
+    setRecentAlbums((r) => r.map((x) => (x === from ? to : x)));
+  }, []);
+
   const setAutoAlbum = useCallback((list: string, on: boolean) => setAutoAlbumState((a) => ({ ...a, [list]: on })), []);
   const touchCat = useCallback((name: string) => setRecentCats((r) => bump(r, name)), []);
   const touchAlbum = useCallback((title: string) => setRecentAlbums((r) => bump(r, title)), []);
@@ -247,11 +312,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     () => ({
       ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, canUndo: histLen > 0,
       restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
-      synced, movedTo, markSynced, markListDone, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum,
+      synced, movedTo, markSynced, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum,
     }),
     [ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, histLen,
       restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
-      synced, movedTo, markSynced, markListDone, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum],
+      synced, movedTo, markSynced, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

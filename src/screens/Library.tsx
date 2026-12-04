@@ -1,32 +1,90 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import React, { useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Menu, NamePrompt, type MenuOption } from '../components/Dialogs';
+import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
+import { PhotoGrid } from '../components/PhotoGrid';
+import { SelectionBar, SelectionHeader, type BarAction } from '../components/SelectionBar';
 import { Chip, GradientButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
-import { describeError, moveToAlbum } from '../media';
+import {
+  deleteItems,
+  describeError,
+  getAlbumItems,
+  ML,
+  moveToAlbum,
+  renameAlbum,
+  ungroupAlbum,
+  type Item,
+} from '../media';
 import { FAV_LIST, useStore } from '../store';
 import { colors } from '../theme';
 
 const FAV = FAV_LIST;
+type Section = 'lists' | 'albums';
 
 export function Library({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const store = useStore();
+  const [section, setSection] = useState<Section>('lists');
   const [tab, setTab] = useState<string>(FAV);
   const [open, setOpen] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [syncing, setSyncing] = useState(false);
   const [msg, setMsg] = useState('');
-  const gap = 6;
-  const cell = (width - 32 - gap * 2) / 3;
+  const [organizing, setOrganizing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState<{ title: string; options: MenuOption[] } | null>(null);
+  const [prompt, setPrompt] = useState<{ title: string; initial: string; onSave: (v: string) => void } | null>(null);
 
-  const data = tab === FAV ? store.favorites : store.tagged[tab] ?? [];
-  const isCustom = tab !== FAV;
+  // Phone albums
+  const [albums, setAlbums] = useState<ML.Album[] | null>(null);
+  const [album, setAlbum] = useState<ML.Album | null>(null);
+  const [albumItems, setAlbumItems] = useState<Item[] | null>(null);
+
+  const loadAlbums = useCallback(() => {
+    ML.getAlbumsAsync()
+      .then((a) => {
+        const rank = new Map(store.recentAlbums.map((r, i) => [r, i]));
+        setAlbums(
+          [...a]
+            .filter((x) => x.assetCount > 0)
+            .sort((x, y) => (rank.get(x.title) ?? 1e6) - (rank.get(y.title) ?? 1e6) || y.assetCount - x.assetCount),
+        );
+      })
+      .catch(() => setAlbums([]));
+  }, [store.recentAlbums]);
+
+  const loadAlbumItems = useCallback((a: ML.Album) => {
+    setAlbumItems(null);
+    getAlbumItems(a.id).then(setAlbumItems).catch(() => setAlbumItems([]));
+  }, []);
+
+  useEffect(() => {
+    if (section === 'albums' && !albums) loadAlbums();
+  }, [section, albums, loadAlbums]);
+
+  useEffect(() => {
+    setSelected(new Set());
+    setMsg('');
+  }, [section, tab, album]);
+
+  const sortedCats = useMemo(() => {
+    const r = store.recentCats;
+    return [...store.categories].sort((a, b) => (r.indexOf(a) + 1 || 1e6) - (r.indexOf(b) + 1 || 1e6));
+  }, [store.categories, store.recentCats]);
+
+  const data: Item[] =
+    section === 'albums' ? albumItems ?? [] : tab === FAV ? store.favorites : store.tagged[tab] ?? [];
+  const selItems = data.filter((i) => selected.has(i.id));
+  const selecting = selected.size > 0;
+
+  // ----- category sync -----
   const albumName = tab === FAV ? 'Favorites' : tab;
   const syncedIds = new Set(store.synced[tab] ?? []);
-  const pendingSync = data.filter((i) => !syncedIds.has(i.id));
+  const pendingSync = section === 'lists' ? data.filter((i) => !syncedIds.has(i.id)) : [];
 
   const sync = async () => {
     if (!pendingSync.length) return;
@@ -41,6 +99,7 @@ export function Library({ onBack }: { onBack: () => void }) {
       if (elsewhere.length) store.markListDone(tab, elsewhere.map((i) => i.id));
       const skipped = elsewhere.length ? ` ${elsewhere.length} skipped, they already sit in another album.` : '';
       setMsg(`${toMove.length} moved to "${albumName}" in your gallery.${skipped}`);
+      setAlbums(null);
     } catch (e) {
       setMsg(describeError(e));
     } finally {
@@ -48,174 +107,486 @@ export function Library({ onBack }: { onBack: () => void }) {
     }
   };
 
+  // ----- category menu -----
+  const categoryMenu = (c: string) =>
+    setMenu({
+      title: c,
+      options: [
+        {
+          label: 'Rename category',
+          icon: 'create-outline',
+          onPress: () =>
+            setPrompt({
+              title: 'Rename category',
+              initial: c,
+              onSave: (v) => {
+                if (store.renameCategory(c, v)) {
+                  setTab(v);
+                  setPrompt(null);
+                } else setMsg('That name is taken or empty.');
+              },
+            }),
+        },
+        {
+          label: 'Delete category',
+          icon: 'trash-outline',
+          color: colors.del,
+          note: 'Photos stay on your phone. Only the label goes.',
+          onPress: () => {
+            store.removeCategory(c);
+            setTab(FAV);
+          },
+        },
+      ],
+    });
+
+  // ----- phone album menu -----
+  const albumMenu = (a: ML.Album) =>
+    setMenu({
+      title: a.title,
+      options: [
+        {
+          label: 'Rename album',
+          icon: 'create-outline',
+          note: 'Moves the files into a folder with the new name. Android asks once.',
+          onPress: () =>
+            setPrompt({
+              title: 'Rename album',
+              initial: a.title,
+              onSave: async (v) => {
+                setPrompt(null);
+                setBusy(true);
+                try {
+                  const moved = await renameAlbum(a.id, v);
+                  const ids = Object.keys(moved);
+                  store.markSynced(null, v, ids, moved);
+                  store.renameAlbumRefs(a.title, v);
+                  setMsg(`Renamed to "${v}"`);
+                  setAlbum(null);
+                  setAlbumItems(null);
+                  loadAlbums();
+                } catch (e) {
+                  setMsg(describeError(e));
+                } finally {
+                  setBusy(false);
+                }
+              },
+            }),
+        },
+        {
+          label: 'Remove album, keep photos',
+          icon: 'folder-open-outline',
+          note: 'Photos go back to your Camera folder.',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              const moved = await ungroupAlbum(a.id);
+              store.markSynced(null, 'Camera', Object.keys(moved), moved);
+              setMsg(`"${a.title}" removed. Photos moved to Camera.`);
+              setAlbum(null);
+              setAlbumItems(null);
+              loadAlbums();
+            } catch (e) {
+              setMsg(describeError(e));
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+        {
+          label: 'Delete album and its photos',
+          icon: 'trash-outline',
+          color: colors.del,
+          note: 'Deletes every photo and video inside. Android asks to confirm.',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              const items = await getAlbumItems(a.id);
+              const ok = await deleteItems(items.map((i) => i.id));
+              if (ok) {
+                store.onDeleted(items);
+                setMsg(`Deleted "${a.title}" and ${items.length} items.`);
+                setAlbum(null);
+                setAlbumItems(null);
+                loadAlbums();
+              } else setMsg('Delete cancelled.');
+            } catch (e) {
+              setMsg(describeError(e));
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ],
+    });
+
+  // ----- bulk actions -----
+  const afterBulk = (text: string) => {
+    setSelected(new Set());
+    setMsg(text);
+  };
+
+  const onBulkOrganize = async (p: OrganizePick) => {
+    const items = selItems;
+    if (!items.length) return;
+    if (p.type === 'fav') {
+      store.favMany(items);
+      setOrganizing(false);
+      afterBulk(`${items.length} added to Favorites`);
+      return;
+    }
+    if (p.type === 'tags') {
+      store.tagMany(items, p.cats);
+      setOrganizing(false);
+      afterBulk(`${items.length} added to ${p.cats.join(', ')}`);
+      return;
+    }
+    if (p.type === 'album' || p.type === 'newAlbum') {
+      const name = p.type === 'album' ? p.album.title : p.name;
+      setBusy(true);
+      try {
+        const moved = await moveToAlbum(items, name, p.type === 'album' ? p.album.id : undefined);
+        store.markSynced(null, name, items.map((i) => i.id), moved);
+        setOrganizing(false);
+        afterBulk(`${items.length} moved to "${name}"`);
+        setAlbums(null);
+        if (album) loadAlbumItems(album);
+      } catch (e) {
+        setOrganizing(false);
+        setMsg(describeError(e));
+      } finally {
+        setBusy(false);
+      }
+    }
+  };
+
+  const deleteNow = async () => {
+    const items = selItems;
+    setBusy(true);
+    try {
+      const ok = await deleteItems(items.map((i) => i.id));
+      if (ok) {
+        store.onDeleted(items);
+        afterBulk(`${items.length} deleted`);
+        if (album) loadAlbumItems(album);
+      } else setMsg('Delete cancelled.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const barActions: BarAction[] = [
+    { label: 'Organize', icon: 'folder-open', color: colors.accent, onPress: () => setOrganizing(true) },
+    ...(tab !== FAV || section === 'albums'
+      ? [{ label: 'Favorite', icon: 'star' as const, color: colors.gold, onPress: () => {
+          store.favMany(selItems);
+          afterBulk(`${selItems.length} added to Favorites`);
+        } }]
+      : []),
+    { label: 'Wipe', icon: 'trash-outline', color: colors.del, onPress: () => {
+      store.trashMany(selItems);
+      afterBulk(`${selItems.length} sent to trash`);
+    } },
+    { label: 'Delete now', icon: 'flame', color: colors.del, onPress: deleteNow },
+    ...(section === 'lists'
+      ? [{ label: tab === FAV ? 'Unfavorite' : 'Remove', icon: 'remove-circle-outline' as const, onPress: () => {
+          store.untagMany(tab, selItems.map((i) => i.id));
+          afterBulk(`${selItems.length} removed from ${tab === FAV ? 'Favorites' : tab}`);
+        } }]
+      : []),
+  ];
+
+  // ----- viewer actions -----
+  const viewerActions = [
+    {
+      label: (it: Item) => (store.trashIds.has(it.id) ? 'Restore' : 'Wipe'),
+      icon: 'trash-outline' as const,
+      color: colors.del,
+      onPress: (it: Item) => {
+        if (store.trashIds.has(it.id)) store.restore(it.id);
+        else store.apply(it, 'trash');
+      },
+    },
+    ...(section === 'lists'
+      ? [{
+          label: tab === FAV ? 'Unfavorite' : `Remove from ${tab}`,
+          icon: 'remove-circle-outline' as const,
+          color: colors.muted,
+          onPress: (it: Item) => {
+            if (data.length <= 1) setOpen(null);
+            store.untagMany(tab, [it.id]);
+          },
+        }]
+      : []),
+  ];
+
+  const backPress = () => {
+    tap();
+    if (selecting) setSelected(new Set());
+    else if (section === 'albums' && album) setAlbum(null);
+    else onBack();
+  };
+
+  const status = (busy || !!msg) && (
+    <View style={styles.statusRow}>
+      {busy && <ActivityIndicator color={colors.accent} size="small" />}
+      {!!msg && <Text style={styles.msg}>{msg}</Text>}
+    </View>
+  );
+
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.header}>
-        <Pressable onPress={() => { tap(); onBack(); }} hitSlop={12} style={styles.back}>
-          <Ionicons name="chevron-back" size={26} color={colors.text} />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Library</Text>
-          <Text style={styles.sub}>Tap a photo to view or share it</Text>
-        </View>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.tabs}>
-        <Chip label={`Favorites ${store.favorites.length}`} icon="star" active={tab === FAV} onPress={() => setTab(FAV)} />
-        {[...store.categories]
-          .sort((a, b) => {
-            const r = store.recentCats;
-            return (r.indexOf(a) + 1 || 1e6) - (r.indexOf(b) + 1 || 1e6);
-          })
-          .map((c) => (
-          <Chip key={c} label={`${c} ${store.tagged[c]?.length ?? 0}`} active={tab === c} onPress={() => setTab(c)} />
-        ))}
-      </ScrollView>
-
-      <View style={styles.autoRow}>
-        <Ionicons name="images-outline" size={18} color={colors.accent} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.autoTitle}>Gallery album "{albumName}"</Text>
-          <Text style={styles.autoSub}>Auto-add new photos here to the album. Android asks each time.</Text>
-        </View>
-        <Switch
-          value={!!store.autoAlbum[tab]}
-          onValueChange={(v) => {
-            tap();
-            store.setAutoAlbum(tab, v);
-          }}
-          trackColor={{ true: colors.accent, false: colors.surface2 }}
-          thumbColor="#fff"
+      {selecting ? (
+        <SelectionHeader
+          count={selected.size}
+          total={data.length}
+          onAll={() => setSelected(selected.size === data.length ? new Set() : new Set(data.map((i) => i.id)))}
+          onClear={() => setSelected(new Set())}
         />
-      </View>
-
-      {data.length > 0 && (
-        <View style={styles.syncBox}>
-          {pendingSync.length > 0 ? (
-            <GradientButton
-              label={syncing ? 'Moving…' : `Turn into gallery album (${pendingSync.length})`}
-              icon="cloud-upload"
-              colorsList={['#7B61FF', '#C84BFF']}
-              onPress={sync}
-              disabled={syncing}
-            />
-          ) : (
-            <View style={styles.syncedRow}>
-              <Ionicons name="checkmark-circle" size={18} color={colors.keep} />
-              <Text style={styles.syncedText}>All in your gallery album "{albumName}"</Text>
-            </View>
-          )}
-          {!!msg && <Text style={styles.msg}>{msg}</Text>}
-        </View>
-      )}
-
-      {data.length === 0 ? (
-        <View style={styles.center}>
-          <Text style={{ fontSize: 56 }}>{tab === FAV ? '⭐' : '🗂️'}</Text>
-          <Text style={styles.emptyTitle}>{tab === FAV ? 'No favorites yet' : `Nothing in ${tab} yet`}</Text>
-          <Text style={styles.emptySub}>
-            {tab === FAV ? 'Swipe a card up or tap the star to save it here.' : 'Tap the folder button on a card and pick this category.'}
-          </Text>
-          {isCustom && (
-            <Pressable
-              onPress={() => {
-                tap();
-                store.removeCategory(tab);
-                setTab(FAV);
-              }}
-              style={styles.removeCat}
-            >
-              <Ionicons name="trash-outline" size={16} color={colors.del} />
-              <Text style={styles.removeCatText}>Remove category</Text>
-            </Pressable>
-          )}
-        </View>
       ) : (
-        <FlatList
-          data={data}
-          keyExtractor={(i) => i.id}
-          numColumns={3}
-          columnWrapperStyle={{ gap }}
-          contentContainerStyle={{ paddingHorizontal: 16, gap, paddingBottom: insets.bottom + 24 }}
-          renderItem={({ item, index }) => (
-            <Pressable
-              onPress={() => setOpen(index)}
-              style={({ pressed }) => [styles.cell, { width: cell, height: cell, opacity: pressed ? 0.7 : 1 }]}
-            >
-              <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
-              {item.isVideo && <Ionicons name="play-circle" size={22} color="#fff" style={styles.play} />}
-              {store.trashIds.has(item.id) && (
-                <View style={styles.trashed}>
-                  <Ionicons name="trash" size={18} color="#fff" />
-                  <Text style={styles.trashedText}>In trash</Text>
-                </View>
-              )}
-              {!!store.movedTo[item.id] && (
-                <View style={styles.inAlbum}>
-                  <Ionicons name="folder" size={11} color={colors.keep} />
-                </View>
-              )}
+        <View style={styles.header}>
+          <Pressable onPress={backPress} hitSlop={12} style={styles.back}>
+            <Ionicons name="chevron-back" size={26} color={colors.text} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title} numberOfLines={1}>{section === 'albums' && album ? album.title : 'Library'}</Text>
+            <Text style={styles.sub}>Long-press a photo to select</Text>
+          </View>
+          {section === 'lists' && tab !== FAV && (
+            <Pressable onPress={() => categoryMenu(tab)} hitSlop={10} style={styles.back}>
+              <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
             </Pressable>
           )}
+          {section === 'albums' && album && (
+            <Pressable onPress={() => albumMenu(album)} hitSlop={10} style={styles.back}>
+              <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
+            </Pressable>
+          )}
+        </View>
+      )}
+
+      {!selecting && !(section === 'albums' && album) && (
+        <View style={styles.segment}>
+          {(['lists', 'albums'] as Section[]).map((s) => (
+            <Pressable
+              key={s}
+              onPress={() => { tap(); setSection(s); setAlbum(null); }}
+              style={[styles.segBtn, section === s && styles.segOn]}
+            >
+              <Ionicons name={s === 'lists' ? 'pricetags' : 'folder'} size={15} color={section === s ? '#fff' : colors.muted} />
+              <Text style={[styles.segText, section === s && { color: '#fff' }]}>
+                {s === 'lists' ? 'Categories' : 'Phone albums'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {section === 'lists' && !selecting && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.tabs}>
+          <Chip label={`Favorites ${store.favorites.length}`} icon="star" active={tab === FAV} onPress={() => setTab(FAV)} />
+          {sortedCats.map((c) => (
+            <Chip
+              key={c}
+              label={`${c} ${store.tagged[c]?.length ?? 0}`}
+              active={tab === c}
+              onPress={() => setTab(c)}
+              onLongPress={() => categoryMenu(c)}
+            />
+          ))}
+          <Chip
+            label="New"
+            icon="add"
+            active={false}
+            onPress={() =>
+              setPrompt({
+                title: 'New category',
+                initial: '',
+                onSave: (v) => {
+                  store.addCategory(v);
+                  setTab(v);
+                  setPrompt(null);
+                },
+              })
+            }
+          />
+        </ScrollView>
+      )}
+
+      {section === 'lists' && (
+        <PhotoGrid
+          items={data}
+          selected={selected}
+          onSelect={setSelected}
+          onOpen={setOpen}
+          trashIds={store.trashIds}
+          inAlbum={(id) => !!store.movedTo[id]}
+          bottomPad={insets.bottom + (selecting ? 110 : 24)}
+          header={
+            selecting ? (
+              <View />
+            ) : (
+              <View>
+                <View style={styles.autoRow}>
+                  <Ionicons name="images-outline" size={18} color={colors.accent} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.autoTitle} numberOfLines={1}>Gallery album "{albumName}"</Text>
+                    <Text style={styles.autoSub}>Auto-add new photos here to the album. Android asks each time.</Text>
+                  </View>
+                  <Switch
+                    value={!!store.autoAlbum[tab]}
+                    onValueChange={(v) => {
+                      tap();
+                      store.setAutoAlbum(tab, v);
+                    }}
+                    trackColor={{ true: colors.accent, false: colors.surface2 }}
+                    thumbColor="#fff"
+                  />
+                </View>
+                {data.length > 0 && (
+                  <View style={styles.syncBox}>
+                    {pendingSync.length > 0 ? (
+                      <GradientButton
+                        label={syncing ? 'Moving…' : `Turn into gallery album (${pendingSync.length})`}
+                        icon="cloud-upload"
+                        colorsList={['#7B61FF', '#C84BFF']}
+                        onPress={sync}
+                        disabled={syncing}
+                      />
+                    ) : (
+                      <View style={styles.syncedRow}>
+                        <Ionicons name="checkmark-circle" size={18} color={colors.keep} />
+                        <Text style={styles.syncedText}>All in your gallery album "{albumName}"</Text>
+                      </View>
+                    )}
+                  </View>
+                )}
+                {status}
+                {data.length === 0 && (
+                  <View style={styles.center}>
+                    <Text style={{ fontSize: 56 }}>{tab === FAV ? '⭐' : '🗂️'}</Text>
+                    <Text style={styles.emptyTitle}>{tab === FAV ? 'No favorites yet' : `Nothing in ${tab} yet`}</Text>
+                    <Text style={styles.emptySub}>
+                      {tab === FAV
+                        ? 'Swipe a card up or tap the star to save it here.'
+                        : 'Tap the folder button on a card and pick this category.'}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )
+          }
         />
       )}
 
-      <Viewer
-        items={data}
-        index={open}
-        onClose={() => setOpen(null)}
-        actions={[
-          {
-            label: (it) => (store.trashIds.has(it.id) ? 'Restore' : 'Wipe'),
-            icon: 'trash-outline',
-            color: colors.del,
-            onPress: (it) => {
-              if (store.trashIds.has(it.id)) store.restore(it.id);
-              else store.apply(it, 'trash');
-            },
-          },
-          {
-            label: tab === FAV ? 'Unfavorite' : `Remove from ${tab}`,
-            icon: 'remove-circle-outline',
-            color: colors.muted,
-            onPress: (it) => {
-              if (data.length <= 1) setOpen(null);
-              if (tab === FAV) store.unfavorite(it.id);
-              else store.untag(tab, it.id);
-            },
-          },
-        ]}
+      {section === 'albums' && !album && (
+        albums === null ? (
+          <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} />
+        ) : (
+          <FlatList
+            data={albums}
+            keyExtractor={(a) => a.id}
+            ListHeaderComponent={status || undefined}
+            contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 24 }}
+            renderItem={({ item: a }) => (
+              <AlbumRow
+                album={a}
+                onPress={() => {
+                  tap();
+                  setAlbum(a);
+                  loadAlbumItems(a);
+                }}
+                onMenu={() => albumMenu(a)}
+              />
+            )}
+          />
+        )
+      )}
+
+      {section === 'albums' && album && (
+        albumItems === null ? (
+          <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} />
+        ) : (
+          <PhotoGrid
+            items={albumItems}
+            selected={selected}
+            onSelect={setSelected}
+            onOpen={setOpen}
+            trashIds={store.trashIds}
+            bottomPad={insets.bottom + (selecting ? 110 : 24)}
+            header={status || undefined}
+          />
+        )
+      )}
+
+      {selecting && <SelectionBar actions={barActions} />}
+
+      <Viewer items={data} index={open} onClose={() => setOpen(null)} actions={viewerActions} />
+      <OrganizeSheet
+        visible={organizing}
+        count={selItems.length}
+        busy={busy}
+        onClose={() => !busy && setOrganizing(false)}
+        onPick={onBulkOrganize}
+      />
+      <Menu title={menu?.title ?? null} options={menu?.options ?? []} onClose={() => setMenu(null)} />
+      <NamePrompt
+        title={prompt?.title ?? null}
+        initial={prompt?.initial ?? ''}
+        onSave={(v) => prompt?.onSave(v)}
+        onClose={() => setPrompt(null)}
       />
     </View>
   );
 }
 
+function AlbumRow({ album, onPress, onMenu }: { album: ML.Album; onPress: () => void; onMenu: () => void }) {
+  const [cover, setCover] = useState<string | null>(null);
+  useEffect(() => {
+    ML.getAssetsAsync({ album: album.id, first: 1, mediaType: [ML.MediaType.photo, ML.MediaType.video] })
+      .then((r) => setCover(r.assets[0]?.uri ?? null))
+      .catch(() => {});
+  }, [album.id]);
+  return (
+    <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [styles.albumRow, pressed && { opacity: 0.7 }]}>
+      <View style={styles.cover}>
+        {cover && <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.albumTitle} numberOfLines={1}>{album.title}</Text>
+        <Text style={styles.albumCount}>{album.assetCount} items</Text>
+      </View>
+      <Pressable onPress={onMenu} hitSlop={12} style={styles.back}>
+        <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+      </Pressable>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12, paddingBottom: 6 },
   back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   title: { color: colors.text, fontSize: 28, fontWeight: '900' },
   sub: { color: colors.muted, fontSize: 13, fontWeight: '600' },
-  tabs: { gap: 8, paddingHorizontal: 16, paddingVertical: 14 },
-  cell: { borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surface },
-  play: { position: 'absolute', top: 6, right: 6 },
-  trashed: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: 'rgba(255,46,99,0.45)', alignItems: 'center', justifyContent: 'center', gap: 2,
+  segment: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginTop: 8,
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  trashedText: { color: '#fff', fontSize: 11, fontWeight: '800' },
-  inAlbum: {
-    position: 'absolute', bottom: 6, left: 6, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center',
-  },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 },
-  emptyTitle: { color: colors.text, fontSize: 22, fontWeight: '900', marginTop: 12, textAlign: 'center' },
-  emptySub: { color: colors.muted, fontSize: 15, textAlign: 'center', marginTop: 8, lineHeight: 22 },
+  segBtn: { flex: 1, flexDirection: 'row', gap: 6, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: colors.accent },
+  segText: { color: colors.muted, fontWeight: '800', fontSize: 14 },
+  tabs: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   autoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginHorizontal: 16,
     marginBottom: 12,
     padding: 12,
     borderRadius: 16,
@@ -225,10 +596,25 @@ const styles = StyleSheet.create({
   },
   autoTitle: { color: colors.text, fontWeight: '800', fontSize: 14 },
   autoSub: { color: colors.muted, fontSize: 11, marginTop: 2 },
-  syncBox: { paddingHorizontal: 16, paddingBottom: 12 },
+  syncBox: { paddingBottom: 12 },
   syncedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
   syncedText: { color: colors.keep, fontWeight: '700', fontSize: 13 },
-  msg: { color: colors.gold, fontSize: 12, marginTop: 8, textAlign: 'center' },
-  removeCat: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 24, padding: 10 },
-  removeCatText: { color: colors.del, fontWeight: '700' },
+  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingBottom: 12 },
+  msg: { color: colors.gold, fontSize: 12, textAlign: 'center', flexShrink: 1 },
+  center: { alignItems: 'center', justifyContent: 'center', padding: 30 },
+  emptyTitle: { color: colors.text, fontSize: 22, fontWeight: '900', marginTop: 12, textAlign: 'center' },
+  emptySub: { color: colors.muted, fontSize: 15, textAlign: 'center', marginTop: 8, lineHeight: 22 },
+  albumRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 10,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  cover: { width: 64, height: 64, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surface2 },
+  albumTitle: { color: colors.text, fontWeight: '800', fontSize: 16 },
+  albumCount: { color: colors.muted, fontSize: 12, marginTop: 2 },
 });

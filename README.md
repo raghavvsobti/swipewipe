@@ -12,6 +12,8 @@ Clean your phone gallery with Tinder-style swipes. Left to wipe, right to keep.
 - Library screen for favorites and categories
 - Sync a category or Favorites to a real gallery album with one confirm
 - Share any photo or video to any app
+- Long-press to select many: organize, favorite, wipe, delete now, remove
+- Rename or delete categories; rename, remove or delete phone albums
 - Open any photo or video in your phone's gallery app
 - Full-screen viewer with swipe, Prev and Next, pinch and double-tap zoom
 - Auto-add a category or Favorites to a gallery album as you tag

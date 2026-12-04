@@ -83,13 +83,27 @@ export function RoundButton({
   );
 }
 
-export function Chip({ label, active, onPress, icon }: { label: string; active: boolean; onPress: () => void; icon?: keyof typeof Ionicons.glyphMap }) {
+export function Chip({
+  label,
+  active,
+  onPress,
+  onLongPress,
+  icon,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  onLongPress?: () => void;
+  icon?: keyof typeof Ionicons.glyphMap;
+}) {
   return (
     <Pressable
       onPress={() => {
         tap();
         onPress();
       }}
+      onLongPress={onLongPress}
+      delayLongPress={350}
     >
       {active ? (
         <LinearGradient colors={['#7B61FF', '#C84BFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.chip}>
