@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
 import { SwipeCard, type CardHandle, type Dir } from '../components/SwipeCard';
 import { Chip, GradientButton, RoundButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
 import { loadPage, moveToAlbum, openInGallery, shareItem, type Filter, type Item } from '../media';
-import { useStore, type Action } from '../store';
+import { FAV_LIST, useStore, type Action } from '../store';
 import { colors, formatBytes, gradients, monthLabel } from '../theme';
 
 type Props = {
@@ -27,10 +27,11 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
   const [queue, setQueue] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [entering, setEntering] = useState<{ id: string; dir: Dir } | null>(null);
-  const [viewing, setViewing] = useState<Item | null>(null);
+  const [viewIndex, setViewIndex] = useState<number | null>(null);
   const [organizing, setOrganizing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [toast, setToast] = useState('');
+  const [offset, setOffset] = useState(0);
   const page = useRef<{ cursor?: string; hasMore: boolean; busy: boolean; gen: number }>({ hasMore: true, busy: false, gen: 0 });
   const topRef = useRef<CardHandle>(null);
   const swiping = useRef(false);
@@ -84,13 +85,21 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
     if (!store.ready) return;
     page.current = { hasMore: true, busy: false, gen: page.current.gen + 1, cursor: undefined };
     setQueue([]);
+    setOffset(0);
     setLoading(true);
     fetchMore();
   }, [filter, fetchMore, store.ready]);
 
   useEffect(() => {
-    if (store.ready && visible.length < 6) fetchMore();
-  }, [visible.length, fetchMore, store.ready]);
+    if (store.ready && visible.length - offset < 6) fetchMore();
+  }, [visible.length, offset, fetchMore, store.ready]);
+
+  // Keep the cursor on a real card once the end of the list is reached.
+  useEffect(() => {
+    if (offset > 0 && offset >= visible.length && !page.current.hasMore && !page.current.busy) {
+      setOffset(Math.max(0, visible.length - 1));
+    }
+  }, [offset, visible.length]);
 
   const onSwiped = useCallback(
     (item: Item, dir: Dir) => {
@@ -102,6 +111,17 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
       else if (action === 'fav') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       store.apply(item, action, p?.cat);
+      // Categories with "auto album" on also move the photo into the gallery album.
+      const list = action === 'fav' ? FAV_LIST : action === 'tag' ? p?.cat : undefined;
+      if (list && store.autoAlbum[list]) {
+        const albumName = list === FAV_LIST ? 'Favorites' : list;
+        moveToAlbum([item], albumName)
+          .then((uris) => {
+            store.markSynced(list, [item.id], uris);
+            setToast(`Also in gallery album "${albumName}"`);
+          })
+          .catch(() => setToast('Gallery move cancelled'));
+      }
       setEntering(null);
       setQueue((q) => q.filter((x) => x.id !== item.id));
     },
@@ -121,11 +141,12 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
     if (!last) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setEntering({ id: last.item.id, dir: dirFor[last.action] });
+    setOffset(0);
     setQueue((q) => [last.item, ...q.filter((x) => x.id !== last.item.id)]);
   };
 
   const onOrganize = async (p: OrganizePick) => {
-    const item = visible[0];
+    const item = visible[offset];
     if (!item) return;
     if (p.type === 'gallery') {
       setOrganizing(false);
@@ -170,7 +191,22 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
     { f: { kind: 'videos' }, label: 'Videos', icon: 'videocam-outline' },
   ];
 
-  const top3 = visible.slice(0, 3);
+  const top3 = visible.slice(offset, offset + 3);
+  const canPrev = offset > 0;
+  const canNext = offset < visible.length - 1;
+  const goPrev = () => {
+    if (!canPrev || swiping.current) return;
+    tap();
+    const prevItem = visible[offset - 1];
+    setEntering({ id: prevItem.id, dir: 'left' });
+    setOffset(offset - 1);
+  };
+  const goNext = () => {
+    if (!canNext || swiping.current) return;
+    tap();
+    setEntering(null);
+    setOffset(offset + 1);
+  };
   const trashBytes = store.trash.reduce((a, t) => a + (t.size || 0), 0);
 
   return (
@@ -231,7 +267,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
                 depth={depth}
                 enterFrom={entering?.id === item.id ? entering.dir : null}
                 onSwiped={onSwiped}
-                onOpen={setViewing}
+                onOpen={(it) => setViewIndex(Math.max(0, visible.indexOf(it)))}
                 ref={depth === 0 ? topRef : undefined}
               />
             );
@@ -244,6 +280,23 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
         )}
       </View>
 
+      {top3.length > 0 && (
+        <View style={styles.navRow}>
+          <Pressable onPress={goPrev} disabled={!canPrev} style={[styles.navBtn, !canPrev && styles.navOff]}>
+            <Ionicons name="chevron-back" size={18} color={colors.text} />
+            <Text style={styles.navText}>Prev</Text>
+          </Pressable>
+          <Text style={styles.navCount}>
+            {offset + 1} of {visible.length}
+            {page.current.hasMore ? '+' : ''}
+          </Text>
+          <Pressable onPress={goNext} disabled={!canNext} style={[styles.navBtn, !canNext && styles.navOff]}>
+            <Text style={styles.navText}>Next</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.text} />
+          </Pressable>
+        </View>
+      )}
+
       <View style={styles.actions}>
         <RoundButton icon="arrow-undo" size={46} color={colors.keep2} disabled={!store.canUndo} onPress={doUndo} />
         <RoundButton icon="close" size={70} color={colors.del} disabled={!top3.length} onPress={() => doSwipe('left')} />
@@ -253,7 +306,17 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
       </View>
       <Text style={styles.hint}>← wipe · ↑ favorite · keep →</Text>
 
-      <Viewer item={viewing} onClose={() => setViewing(null)} />
+      <Viewer
+        items={visible}
+        index={viewIndex}
+        onClose={(last) => {
+          setViewIndex(null);
+          if (last !== offset) {
+            setEntering(null);
+            setOffset(last);
+          }
+        }}
+      />
       <OrganizeSheet visible={organizing} busy={moving} onClose={() => !moving && setOrganizing(false)} onPick={onOrganize} />
     </View>
   );
@@ -265,7 +328,22 @@ const styles = StyleSheet.create({
   logo: { color: colors.text, fontSize: 30, fontWeight: '900', letterSpacing: -1 },
   sub: { color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 2 },
   chips: { gap: 8, paddingHorizontal: 20, paddingVertical: 14 },
-  deck: { flex: 1, marginHorizontal: 16, marginBottom: 18 },
+  deck: { flex: 1, marginHorizontal: 16, marginBottom: 12 },
+  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 20, marginBottom: 12 },
+  navBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  navOff: { opacity: 0.3 },
+  navText: { color: colors.text, fontWeight: '700', fontSize: 13 },
+  navCount: { color: colors.muted, fontWeight: '700', fontSize: 13 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30 },
   emptyEmoji: { fontSize: 64 },
   emptyTitle: { color: colors.text, fontSize: 26, fontWeight: '900', marginTop: 12 },

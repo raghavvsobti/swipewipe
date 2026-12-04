@@ -1,53 +1,146 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import React, { useEffect, useRef, useState } from 'react';
+import { FlatList, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openInGallery, shareItem, type Item } from '../media';
 import { colors, formatBytes, formatDate } from '../theme';
-import { Backdrop, FullPhoto, ViewerVideo } from './Media';
+import { ViewerVideo } from './Media';
+import { Zoomable } from './Zoomable';
 
 type Props = {
-  item: Item | null;
-  onClose: () => void;
+  items: Item[];
+  index: number | null;
+  onClose: (lastIndex: number) => void;
   actionLabel?: string;
-  onAction?: () => void;
+  onAction?: (item: Item) => void;
 };
 
-export function Viewer({ item, onClose, actionLabel, onAction }: Props) {
+/** Full-screen gallery viewer: swipe or tap arrows to move, pinch or double-tap to zoom. */
+export function Viewer({ items, index, onClose, actionLabel, onAction }: Props) {
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const [cur, setCur] = useState(index ?? 0);
+  const [zoomed, setZoomed] = useState(false);
+  const [chrome, setChrome] = useState(true);
+  const list = useRef<FlatList<Item>>(null);
+  const visible = index !== null && items.length > 0;
+
+  useEffect(() => {
+    if (index !== null) {
+      setCur(index);
+      setChrome(true);
+      setZoomed(false);
+    }
+  }, [index]);
+
+  // Keep the cursor valid when an item leaves the list.
+  useEffect(() => {
+    if (visible && cur > items.length - 1) setCur(Math.max(0, items.length - 1));
+  }, [items.length, cur, visible]);
+
+  const go = (i: number) => {
+    if (i < 0 || i >= items.length) return;
+    setCur(i);
+    list.current?.scrollToIndex({ index: i, animated: true });
+  };
+
+  const item = items[cur];
+  const close = () => onClose(cur);
+
   return (
-    <Modal visible={!!item} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      {item && (
-        <View style={styles.root}>
-          <Backdrop item={item} />
-          {item.isVideo ? <ViewerVideo item={item} /> : <FullPhoto item={item} />}
+    <Modal visible={visible} animationType="fade" onRequestClose={close} statusBarTranslucent>
+      <GestureHandlerRootView style={styles.root}>
+        {visible && (
+          <FlatList
+            ref={list}
+            data={items}
+            keyExtractor={(i) => i.id}
+            horizontal
+            pagingEnabled
+            scrollEnabled={!zoomed}
+            showsHorizontalScrollIndicator={false}
+            initialScrollIndex={Math.min(index ?? 0, items.length - 1)}
+            getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+            windowSize={3}
+            initialNumToRender={1}
+            maxToRenderPerBatch={2}
+            onMomentumScrollEnd={(e) => setCur(Math.round(e.nativeEvent.contentOffset.x / width))}
+            renderItem={({ item: it, index: i }) => (
+              <View style={{ width, height }}>
+                {it.isVideo ? (
+                  i === cur ? (
+                    <ViewerVideo item={it} />
+                  ) : (
+                    <Image source={{ uri: it.uri }} style={StyleSheet.absoluteFill} contentFit="contain" />
+                  )
+                ) : (
+                  <Zoomable
+                    item={it}
+                    width={width}
+                    height={height}
+                    active={i === cur}
+                    onZoomChange={setZoomed}
+                    onSingleTap={() => setChrome((c) => !c)}
+                  />
+                )}
+              </View>
+            )}
+          />
+        )}
+
+        {visible && item && chrome && (
           <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-            <Pressable onPress={onClose} hitSlop={12} style={styles.close}>
+            <Pressable onPress={close} hitSlop={12} style={styles.icon}>
               <Ionicons name="close" size={24} color="#fff" />
             </Pressable>
             <View style={{ flex: 1 }}>
               <Text style={styles.date}>{formatDate(item.creationTime)}</Text>
               <Text style={styles.meta} numberOfLines={1}>
-                {item.width}×{item.height} · {formatBytes(item.size)} · {item.filename}
+                {cur + 1} of {items.length} · {formatBytes(item.size)} · {item.width}×{item.height}
               </Text>
             </View>
-            <Pressable onPress={() => openInGallery(item).catch(() => {})} hitSlop={12} style={styles.close}>
+            <Pressable onPress={() => openInGallery(item).catch(() => {})} hitSlop={12} style={styles.icon}>
               <Ionicons name="open-outline" size={22} color="#fff" />
             </Pressable>
-            <Pressable onPress={() => shareItem(item).catch(() => {})} hitSlop={12} style={styles.close}>
+            <Pressable onPress={() => shareItem(item).catch(() => {})} hitSlop={12} style={styles.icon}>
               <Ionicons name="share-social" size={22} color="#fff" />
             </Pressable>
           </View>
-          {actionLabel && onAction && (
-            <View style={[styles.bottom, { paddingBottom: insets.bottom + 20 }]}>
-              <Pressable onPress={onAction} style={styles.action}>
+        )}
+
+        {visible && item && chrome && (
+          <View style={[styles.bottom, { paddingBottom: insets.bottom + 18 }]}>
+            {items.length > 1 && (
+              <View style={styles.navRow}>
+                <Pressable onPress={() => go(cur - 1)} disabled={cur === 0} style={[styles.nav, cur === 0 && styles.off]}>
+                  <Ionicons name="chevron-back" size={20} color="#fff" />
+                  <Text style={styles.navText}>Prev</Text>
+                </Pressable>
+                <Text style={styles.count}>
+                  {cur + 1} / {items.length}
+                </Text>
+                <Pressable
+                  onPress={() => go(cur + 1)}
+                  disabled={cur >= items.length - 1}
+                  style={[styles.nav, cur >= items.length - 1 && styles.off]}
+                >
+                  <Text style={styles.navText}>Next</Text>
+                  <Ionicons name="chevron-forward" size={20} color="#fff" />
+                </Pressable>
+              </View>
+            )}
+            {actionLabel && onAction && (
+              <Pressable onPress={() => onAction(item)} style={styles.action}>
                 <Ionicons name="remove-circle-outline" size={18} color={colors.del} />
                 <Text style={styles.actionText}>{actionLabel}</Text>
               </Pressable>
-            </View>
-          )}
-        </View>
-      )}
+            )}
+            {!item.isVideo && <Text style={styles.hint}>Pinch or double-tap to zoom · tap to hide</Text>}
+          </View>
+        )}
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -61,15 +154,37 @@ const styles = StyleSheet.create({
     right: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
+    gap: 10,
+    paddingHorizontal: 14,
     paddingBottom: 12,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
   },
-  close: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
-  date: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
+  date: { color: '#fff', fontSize: 16, fontWeight: '800' },
   meta: { color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 2 },
-  bottom: { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center' },
+  bottom: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 14,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', paddingHorizontal: 16 },
+  nav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  off: { opacity: 0.3 },
+  navText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  count: { color: '#fff', fontWeight: '800', fontSize: 14 },
   action: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -78,8 +193,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 18,
-    paddingVertical: 12,
+    paddingVertical: 11,
     borderRadius: 999,
   },
   actionText: { color: colors.text, fontWeight: '800', fontSize: 14 },
+  hint: { color: 'rgba(255,255,255,0.55)', fontSize: 11 },
 });

@@ -28,6 +28,8 @@ type Store = {
   unfavorite: (id: string) => void;
   untag: (cat: string, id: string) => void;
   synced: Record<string, string[]>;
+  autoAlbum: Record<string, boolean>;
+  setAutoAlbum: (list: string, on: boolean) => void;
   markSynced: (list: string, ids: string[], uris: Record<string, string>) => void;
 };
 
@@ -45,6 +47,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [tagged, setTagged] = useState<Record<string, Item[]>>({});
   const [stats, setStats] = useState<Stats>({ freedBytes: 0, deletedCount: 0, keptCount: 0 });
   const [synced, setSynced] = useState<Record<string, string[]>>({});
+  const [autoAlbum, setAutoAlbumState] = useState<Record<string, boolean>>({});
   const history = useRef<HistoryEntry[]>([]);
   const [histLen, setHistLen] = useState(0);
 
@@ -59,6 +62,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(d.categories) && d.categories.length) setCategories(d.categories);
         setTagged(d.tagged ?? {});
         setSynced(d.synced ?? {});
+        setAutoAlbumState(d.autoAlbum ?? {});
         setStats({ freedBytes: 0, deletedCount: 0, keptCount: 0, ...(d.stats ?? {}) });
       })
       .catch(() => {})
@@ -70,11 +74,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const t = setTimeout(() => {
       AsyncStorage.setItem(
         KEY,
-        JSON.stringify({ kept: [...kept], trash, favorites, categories, tagged, stats, synced }),
+        JSON.stringify({ kept: [...kept], trash, favorites, categories, tagged, stats, synced, autoAlbum }),
       ).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
-  }, [ready, kept, trash, favorites, categories, tagged, stats, synced]);
+  }, [ready, kept, trash, favorites, categories, tagged, stats, synced, autoAlbum]);
 
   const addKept = (id: string, delta: 1 | -1) => {
     setKept((s) => {
@@ -171,13 +175,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const setAutoAlbum = useCallback((list: string, on: boolean) => {
+    setAutoAlbumState((a) => ({ ...a, [list]: on }));
+  }, []);
+
   const value = useMemo(
     () => ({
       ready, kept, trash, favorites, categories, tagged, stats, apply, undo, canUndo: histLen > 0,
-      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, synced, markSynced,
+      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, synced, markSynced, autoAlbum, setAutoAlbum,
     }),
     [ready, kept, trash, favorites, categories, tagged, stats, apply, undo, histLen,
-      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, synced, markSynced],
+      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, synced, markSynced, autoAlbum, setAutoAlbum],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

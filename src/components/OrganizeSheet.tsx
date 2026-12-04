@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ML } from '../media';
@@ -29,6 +30,7 @@ type Props = { visible: boolean; onClose: () => void; onPick: (p: OrganizePick) 
 
 export function OrganizeSheet({ visible, onClose, onPick, busy }: Props) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const store = useStore();
   const [albums, setAlbums] = useState<ML.Album[] | null>(null);
   const [newCat, setNewCat] = useState('');
@@ -54,8 +56,9 @@ export function OrganizeSheet({ visible, onClose, onPick, busy }: Props) {
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.scrim} onPress={onClose} />
       <KeyboardAvoidingView behavior="padding" style={styles.wrap} pointerEvents="box-none">
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
           <View style={styles.grabber} />
+          <ScrollView style={{ maxHeight: height * 0.78 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <Text style={styles.title}>Organize</Text>
           <Text style={styles.sub}>Pick where this one goes. It counts as kept.</Text>
 
@@ -81,6 +84,7 @@ export function OrganizeSheet({ visible, onClose, onPick, busy }: Props) {
           <View style={styles.wrapRow}>
             {store.categories.map((c) => (
               <Pressable key={c} onPress={() => pick({ type: 'tag', cat: c })} style={styles.chip}>
+                {store.autoAlbum[c] && <Ionicons name="images" size={13} color={colors.accent} />}
                 <Text style={styles.chipText}>{c}</Text>
                 {!!store.tagged[c]?.length && <Text style={styles.chipCount}>{store.tagged[c].length}</Text>}
               </Pressable>
@@ -122,7 +126,7 @@ export function OrganizeSheet({ visible, onClose, onPick, busy }: Props) {
           {albums === null || busy ? (
             <ActivityIndicator color={colors.accent} style={{ marginVertical: 12 }} />
           ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            <View style={styles.wrapRow}>
               {!albumInput && (
                 <Pressable onPress={() => setAlbumInput(true)} style={[styles.chip, styles.chipNew]}>
                   <Ionicons name="add" size={16} color={colors.accent} />
@@ -136,7 +140,7 @@ export function OrganizeSheet({ visible, onClose, onPick, busy }: Props) {
                   <Text style={styles.chipCount}>{a.assetCount}</Text>
                 </Pressable>
               ))}
-            </ScrollView>
+            </View>
           )}
           {albumInput && (
             <View style={styles.inputRow}>
@@ -163,6 +167,7 @@ export function OrganizeSheet({ visible, onClose, onPick, busy }: Props) {
             </View>
           )}
           <Text style={styles.note}>Moving to an album changes the file on your phone. Android asks you to confirm.</Text>
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>

@@ -13,8 +13,11 @@ Clean your phone gallery with Tinder-style swipes. Left to wipe, right to keep.
 - Sync a category or Favorites to a real gallery album with one confirm
 - Share any photo or video to any app
 - Open any photo or video in your phone's gallery app
+- Full-screen viewer with swipe, Prev and Next, pinch and double-tap zoom
+- Auto-add a category or Favorites to a gallery album as you tag
 - Trash bin: review everything before one batch delete
 - Undo the last 50 swipes
+- Prev and Next buttons to flip through similar shots before you decide
 - Filters: Recent, Oldest, Screenshots, Videos, By month
 - Month list with progress bars
 - Storage freed counter and a confetti finish

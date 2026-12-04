@@ -18,7 +18,7 @@ export function Trash({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [freed, setFreed] = useState<{ bytes: number; count: number } | null>(null);
   const [msg, setMsg] = useState('');
-  const [open, setOpen] = useState<Item | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
   const gap = 6;
   const cell = (width - 32 - gap * 2) / 3;
   const total = store.trash.reduce((a, t) => a + (t.size || 0), 0);
@@ -73,9 +73,9 @@ export function Trash({ onBack }: { onBack: () => void }) {
             numColumns={3}
             columnWrapperStyle={{ gap }}
             contentContainerStyle={{ paddingHorizontal: 16, gap, paddingBottom: 140 }}
-            renderItem={({ item }) => (
+            renderItem={({ item, index }) => (
               <Pressable
-                onPress={() => setOpen(item)}
+                onPress={() => setOpen(index)}
                 style={({ pressed }) => [styles.cell, { width: cell, height: cell, opacity: pressed ? 0.6 : 1 }]}
               >
                 <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
@@ -100,14 +100,14 @@ export function Trash({ onBack }: { onBack: () => void }) {
       )}
 
       <Viewer
-        item={open}
+        items={store.trash}
+        index={open}
         onClose={() => setOpen(null)}
         actionLabel="Restore"
-        onAction={() => {
-          if (!open) return;
+        onAction={(it) => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-          store.restore(open.id);
-          setOpen(null);
+          if (store.trash.length <= 1) setOpen(null);
+          store.restore(it.id);
         }}
       />
 

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Chip, GradientButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
@@ -16,7 +16,7 @@ export function Library({ onBack }: { onBack: () => void }) {
   const { width } = useWindowDimensions();
   const store = useStore();
   const [tab, setTab] = useState<string>(FAV);
-  const [open, setOpen] = useState<Item | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [msg, setMsg] = useState('');
   const gap = 6;
@@ -62,11 +62,28 @@ export function Library({ onBack }: { onBack: () => void }) {
         ))}
       </ScrollView>
 
+      <View style={styles.autoRow}>
+        <Ionicons name="images-outline" size={18} color={colors.accent} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.autoTitle}>Gallery album "{albumName}"</Text>
+          <Text style={styles.autoSub}>Auto-add new photos here to the album. Android asks each time.</Text>
+        </View>
+        <Switch
+          value={!!store.autoAlbum[tab]}
+          onValueChange={(v) => {
+            tap();
+            store.setAutoAlbum(tab, v);
+          }}
+          trackColor={{ true: colors.accent, false: colors.surface2 }}
+          thumbColor="#fff"
+        />
+      </View>
+
       {data.length > 0 && (
         <View style={styles.syncBox}>
           {pendingSync.length > 0 ? (
             <GradientButton
-              label={syncing ? 'Moving…' : `Sync ${pendingSync.length} to gallery album "${albumName}"`}
+              label={syncing ? 'Moving…' : `Turn into gallery album (${pendingSync.length})`}
               icon="cloud-upload"
               colorsList={['#7B61FF', '#C84BFF']}
               onPress={sync}
@@ -110,9 +127,9 @@ export function Library({ onBack }: { onBack: () => void }) {
           numColumns={3}
           columnWrapperStyle={{ gap }}
           contentContainerStyle={{ paddingHorizontal: 16, gap, paddingBottom: insets.bottom + 24 }}
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <Pressable
-              onPress={() => setOpen(item)}
+              onPress={() => setOpen(index)}
               style={({ pressed }) => [styles.cell, { width: cell, height: cell, opacity: pressed ? 0.7 : 1 }]}
             >
               <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
@@ -123,14 +140,14 @@ export function Library({ onBack }: { onBack: () => void }) {
       )}
 
       <Viewer
-        item={open}
+        items={data}
+        index={open}
         onClose={() => setOpen(null)}
         actionLabel={tab === FAV ? 'Remove from Favorites' : `Remove from ${tab}`}
-        onAction={() => {
-          if (!open) return;
-          if (tab === FAV) store.unfavorite(open.id);
-          else store.untag(tab, open.id);
-          setOpen(null);
+        onAction={(it) => {
+          if (data.length <= 1) setOpen(null);
+          if (tab === FAV) store.unfavorite(it.id);
+          else store.untag(tab, it.id);
         }}
       />
     </View>
@@ -149,6 +166,20 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 },
   emptyTitle: { color: colors.text, fontSize: 22, fontWeight: '900', marginTop: 12, textAlign: 'center' },
   emptySub: { color: colors.muted, fontSize: 15, textAlign: 'center', marginTop: 8, lineHeight: 22 },
+  autoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  autoTitle: { color: colors.text, fontWeight: '800', fontSize: 14 },
+  autoSub: { color: colors.muted, fontSize: 11, marginTop: 2 },
   syncBox: { paddingHorizontal: 16, paddingBottom: 12 },
   syncedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
   syncedText: { color: colors.keep, fontWeight: '700', fontSize: 13 },
