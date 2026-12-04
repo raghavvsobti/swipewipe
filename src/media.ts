@@ -3,6 +3,7 @@ import { Album as NAlbum, Asset as NAsset } from 'expo-media-library';
 import { File } from 'expo-file-system';
 import * as FSLegacy from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { monthKey } from './theme';
 
 export type Item = {
@@ -187,6 +188,16 @@ export async function shareItem(item: Item): Promise<void> {
     await FSLegacy.copyAsync({ from: uri, to: dest });
     await Sharing.shareAsync(dest, opts);
   }
+}
+
+/** Opens the item in the phone's gallery or video player. */
+export async function openInGallery(item: Item): Promise<void> {
+  const contentUri = await ML.getAssetContentUriAsync(item.id);
+  await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+    data: contentUri,
+    type: mimeFor(item),
+    flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+  });
 }
 
 export { ML };

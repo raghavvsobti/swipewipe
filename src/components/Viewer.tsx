@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { shareItem, type Item } from '../media';
+import { openInGallery, shareItem, type Item } from '../media';
 import { colors, formatBytes, formatDate } from '../theme';
 import { Backdrop, FullPhoto, ViewerVideo } from './Media';
 
@@ -31,6 +31,9 @@ export function Viewer({ item, onClose, actionLabel, onAction }: Props) {
                 {item.width}×{item.height} · {formatBytes(item.size)} · {item.filename}
               </Text>
             </View>
+            <Pressable onPress={() => openInGallery(item).catch(() => {})} hitSlop={12} style={styles.close}>
+              <Ionicons name="open-outline" size={22} color="#fff" />
+            </Pressable>
             <Pressable onPress={() => shareItem(item).catch(() => {})} hitSlop={12} style={styles.close}>
               <Ionicons name="share-social" size={22} color="#fff" />
             </Pressable>

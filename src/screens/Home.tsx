@@ -7,7 +7,7 @@ import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
 import { SwipeCard, type CardHandle, type Dir } from '../components/SwipeCard';
 import { Chip, GradientButton, RoundButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
-import { loadPage, moveToAlbum, shareItem, type Filter, type Item } from '../media';
+import { loadPage, moveToAlbum, openInGallery, shareItem, type Filter, type Item } from '../media';
 import { useStore, type Action } from '../store';
 import { colors, formatBytes, gradients, monthLabel } from '../theme';
 
@@ -127,6 +127,11 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
   const onOrganize = async (p: OrganizePick) => {
     const item = visible[0];
     if (!item) return;
+    if (p.type === 'gallery') {
+      setOrganizing(false);
+      openInGallery(item).catch(() => setToast('No gallery app found'));
+      return;
+    }
     if (p.type === 'share') {
       setOrganizing(false);
       shareItem(item).catch(() => setToast('Could not share this file'));

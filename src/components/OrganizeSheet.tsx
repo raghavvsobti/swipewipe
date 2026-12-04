@@ -20,6 +20,7 @@ import { tap } from './ui';
 export type OrganizePick =
   | { type: 'fav' }
   | { type: 'share' }
+  | { type: 'gallery' }
   | { type: 'tag'; cat: string }
   | { type: 'album'; album: ML.Album }
   | { type: 'newAlbum'; name: string };
@@ -68,6 +69,12 @@ export function OrganizeSheet({ visible, onClose, onPick, busy }: Props) {
             <Ionicons name="share-social" size={20} color={colors.keep2} />
             <Text style={styles.favText}>Share</Text>
             <Text style={styles.favHint}>WhatsApp, Instagram, anywhere</Text>
+          </Pressable>
+
+          <Pressable onPress={() => pick({ type: 'gallery' })} style={[styles.favRow, styles.galleryRow]}>
+            <Ionicons name="open-outline" size={20} color={colors.keep} />
+            <Text style={styles.favText}>Open in gallery</Text>
+            <Text style={styles.favHint}>edit, set as wallpaper</Text>
           </Pressable>
 
           <Text style={styles.section}>CATEGORY</Text>
@@ -188,6 +195,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,209,102,0.4)',
   },
+  galleryRow: { marginTop: 10, backgroundColor: 'rgba(0,245,160,0.08)', borderColor: 'rgba(0,245,160,0.4)' },
   shareRow: { marginTop: 10, backgroundColor: 'rgba(0,217,245,0.08)', borderColor: 'rgba(0,217,245,0.4)' },
   favText: { color: colors.text, fontWeight: '800', fontSize: 15, flex: 1 },
   favHint: { color: colors.muted, fontSize: 12 },
