@@ -3,13 +3,13 @@ import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Chip, tap } from '../components/ui';
+import { Chip, GradientButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
-import type { Item } from '../media';
-import { useStore } from '../store';
+import { moveToAlbum, type Item } from '../media';
+import { FAV_LIST, useStore } from '../store';
 import { colors } from '../theme';
 
-const FAV = '__fav__';
+const FAV = FAV_LIST;
 
 export function Library({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
@@ -17,11 +17,31 @@ export function Library({ onBack }: { onBack: () => void }) {
   const store = useStore();
   const [tab, setTab] = useState<string>(FAV);
   const [open, setOpen] = useState<Item | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [msg, setMsg] = useState('');
   const gap = 6;
   const cell = (width - 32 - gap * 2) / 3;
 
   const data = tab === FAV ? store.favorites : store.tagged[tab] ?? [];
   const isCustom = tab !== FAV;
+  const albumName = tab === FAV ? 'Favorites' : tab;
+  const syncedIds = new Set(store.synced[tab] ?? []);
+  const pendingSync = data.filter((i) => !syncedIds.has(i.id));
+
+  const sync = async () => {
+    if (!pendingSync.length) return;
+    setSyncing(true);
+    setMsg('');
+    try {
+      const uris = await moveToAlbum(pendingSync, albumName);
+      store.markSynced(tab, pendingSync.map((i) => i.id), uris);
+      setMsg(`${pendingSync.length} moved to "${albumName}" in your gallery`);
+    } catch {
+      setMsg('Sync cancelled. Nothing moved.');
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
@@ -31,7 +51,7 @@ export function Library({ onBack }: { onBack: () => void }) {
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Library</Text>
-          <Text style={styles.sub}>Favorites and categories you picked</Text>
+          <Text style={styles.sub}>Tap a photo to view or share it</Text>
         </View>
       </View>
 
@@ -41,6 +61,26 @@ export function Library({ onBack }: { onBack: () => void }) {
           <Chip key={c} label={`${c} ${store.tagged[c]?.length ?? 0}`} active={tab === c} onPress={() => setTab(c)} />
         ))}
       </ScrollView>
+
+      {data.length > 0 && (
+        <View style={styles.syncBox}>
+          {pendingSync.length > 0 ? (
+            <GradientButton
+              label={syncing ? 'Moving…' : `Sync ${pendingSync.length} to gallery album "${albumName}"`}
+              icon="cloud-upload"
+              colorsList={['#7B61FF', '#C84BFF']}
+              onPress={sync}
+              disabled={syncing}
+            />
+          ) : (
+            <View style={styles.syncedRow}>
+              <Ionicons name="checkmark-circle" size={18} color={colors.keep} />
+              <Text style={styles.syncedText}>All in your gallery album "{albumName}"</Text>
+            </View>
+          )}
+          {!!msg && <Text style={styles.msg}>{msg}</Text>}
+        </View>
+      )}
 
       {data.length === 0 ? (
         <View style={styles.center}>
@@ -109,6 +149,10 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 },
   emptyTitle: { color: colors.text, fontSize: 22, fontWeight: '900', marginTop: 12, textAlign: 'center' },
   emptySub: { color: colors.muted, fontSize: 15, textAlign: 'center', marginTop: 8, lineHeight: 22 },
+  syncBox: { paddingHorizontal: 16, paddingBottom: 12 },
+  syncedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  syncedText: { color: colors.keep, fontWeight: '700', fontSize: 13 },
+  msg: { color: colors.gold, fontSize: 12, marginTop: 8, textAlign: 'center' },
   removeCat: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 24, padding: 10 },
   removeCatText: { color: colors.del, fontWeight: '700' },
 });

@@ -1,5 +1,8 @@
 import * as ML from 'expo-media-library/legacy';
+import { Album as NAlbum, Asset as NAsset } from 'expo-media-library';
 import { File } from 'expo-file-system';
+import * as FSLegacy from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import { monthKey } from './theme';
 
 export type Item = {
@@ -132,6 +135,57 @@ export async function deleteItems(ids: string[]): Promise<boolean> {
     return await ML.deleteAssetsAsync(ids);
   } catch {
     return false;
+  }
+}
+
+async function toNextAssets(items: Item[]): Promise<NAsset[]> {
+  const uris = await Promise.all(items.map((i) => ML.getAssetContentUriAsync(i.id)));
+  return uris.map((u) => new NAsset(u));
+}
+
+/**
+ * Moves items into a real gallery album (one Android confirm for the batch).
+ * Returns the new file uri for each id, since moved files get a new path.
+ */
+export async function moveToAlbum(items: Item[], albumName: string, albumId?: string): Promise<Record<string, string>> {
+  if (!items.length) return {};
+  const assets = await toNextAssets(items);
+  const album = albumId ? new NAlbum(albumId) : await NAlbum.get(albumName);
+  if (album) await album.add(assets);
+  else await NAlbum.create(albumName, assets, true);
+  const out: Record<string, string> = {};
+  await Promise.all(
+    items.map(async (i) => {
+      try {
+        const info = await ML.getAssetInfoAsync(i.id);
+        if (info?.uri) out[i.id] = info.uri;
+      } catch {
+        // asset gone or unreadable, keep old uri
+      }
+    }),
+  );
+  return out;
+}
+
+function mimeFor(item: Item): string {
+  const ext = item.filename.split('.').pop()?.toLowerCase() ?? '';
+  const map: Record<string, string> = {
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', gif: 'image/gif',
+    mp4: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp', mkv: 'video/x-matroska', webm: 'video/webm',
+  };
+  return map[ext] ?? (item.isVideo ? 'video/*' : 'image/*');
+}
+
+export async function shareItem(item: Item): Promise<void> {
+  const uri = item.uri.startsWith('file://') ? item.uri : `file://${item.uri}`;
+  const opts = { mimeType: mimeFor(item), dialogTitle: 'Share with' };
+  try {
+    await Sharing.shareAsync(uri, opts);
+  } catch {
+    // Fall back to a cache copy when the original path is not shareable.
+    const dest = `${FSLegacy.cacheDirectory}share-${Date.now()}-${item.filename}`;
+    await FSLegacy.copyAsync({ from: uri, to: dest });
+    await Sharing.shareAsync(dest, opts);
   }
 }
 

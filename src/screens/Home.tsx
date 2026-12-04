@@ -7,7 +7,7 @@ import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
 import { SwipeCard, type CardHandle, type Dir } from '../components/SwipeCard';
 import { Chip, GradientButton, RoundButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
-import { loadPage, ML, type Filter, type Item } from '../media';
+import { loadPage, moveToAlbum, shareItem, type Filter, type Item } from '../media';
 import { useStore, type Action } from '../store';
 import { colors, formatBytes, gradients, monthLabel } from '../theme';
 
@@ -127,6 +127,11 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
   const onOrganize = async (p: OrganizePick) => {
     const item = visible[0];
     if (!item) return;
+    if (p.type === 'share') {
+      setOrganizing(false);
+      shareItem(item).catch(() => setToast('Could not share this file'));
+      return;
+    }
     if (p.type === 'fav') {
       setOrganizing(false);
       doSwipe('up');
@@ -140,29 +145,16 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
     }
     setMoving(true);
     try {
-      let ok = false;
-      let name = '';
-      if (p.type === 'album') {
-        ok = await ML.addAssetsToAlbumAsync([item.id], p.album, false);
-        name = p.album.title;
-      } else {
-        const existing = await ML.getAlbumAsync(p.name).catch(() => null);
-        if (existing) ok = await ML.addAssetsToAlbumAsync([item.id], existing, false);
-        else ok = !!(await ML.createAlbumAsync(p.name, item.id, false));
-        name = p.name;
-      }
+      const name = p.type === 'album' ? p.album.title : p.name;
+      await moveToAlbum([item], name, p.type === 'album' ? p.album.id : undefined);
       setMoving(false);
       setOrganizing(false);
-      if (ok) {
-        setToast(`Moved to ${name}`);
-        doSwipe('right', { action: 'album' });
-      } else {
-        setToast('Move cancelled');
-      }
+      setToast(`Moved to ${name}`);
+      doSwipe('right', { action: 'album' });
     } catch {
       setMoving(false);
       setOrganizing(false);
-      setToast('Could not move this file');
+      setToast('Move cancelled');
     }
   };
 

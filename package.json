@@ -13,6 +13,7 @@
     "expo-image": "~58.0.19",
     "expo-linear-gradient": "~58.0.4",
     "expo-media-library": "~58.0.14",
+    "expo-sharing": "~58.0.24",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "expo-video": "~58.0.14",

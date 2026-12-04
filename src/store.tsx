@@ -27,7 +27,11 @@ type Store = {
   removeCategory: (name: string) => void;
   unfavorite: (id: string) => void;
   untag: (cat: string, id: string) => void;
+  synced: Record<string, string[]>;
+  markSynced: (list: string, ids: string[], uris: Record<string, string>) => void;
 };
+
+export const FAV_LIST = '__fav__';
 
 const Ctx = createContext<Store | null>(null);
 const KEY = 'swipewipe:v1';
@@ -40,6 +44,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORIES);
   const [tagged, setTagged] = useState<Record<string, Item[]>>({});
   const [stats, setStats] = useState<Stats>({ freedBytes: 0, deletedCount: 0, keptCount: 0 });
+  const [synced, setSynced] = useState<Record<string, string[]>>({});
   const history = useRef<HistoryEntry[]>([]);
   const [histLen, setHistLen] = useState(0);
 
@@ -53,6 +58,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFavorites(d.favorites ?? []);
         if (Array.isArray(d.categories) && d.categories.length) setCategories(d.categories);
         setTagged(d.tagged ?? {});
+        setSynced(d.synced ?? {});
         setStats({ freedBytes: 0, deletedCount: 0, keptCount: 0, ...(d.stats ?? {}) });
       })
       .catch(() => {})
@@ -64,11 +70,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const t = setTimeout(() => {
       AsyncStorage.setItem(
         KEY,
-        JSON.stringify({ kept: [...kept], trash, favorites, categories, tagged, stats }),
+        JSON.stringify({ kept: [...kept], trash, favorites, categories, tagged, stats, synced }),
       ).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
-  }, [ready, kept, trash, favorites, categories, tagged, stats]);
+  }, [ready, kept, trash, favorites, categories, tagged, stats, synced]);
 
   const addKept = (id: string, delta: 1 | -1) => {
     setKept((s) => {
@@ -152,13 +158,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const markSynced = useCallback((list: string, ids: string[], uris: Record<string, string>) => {
+    setSynced((s) => ({ ...s, [list]: [...new Set([...(s[list] ?? []), ...ids])] }));
+    const fix = (arr: Item[]) =>
+      arr.some((x) => uris[x.id] && uris[x.id] !== x.uri) ? arr.map((x) => (uris[x.id] ? { ...x, uri: uris[x.id] } : x)) : arr;
+    setFavorites(fix);
+    setTrash(fix);
+    setTagged((t) => {
+      const n: Record<string, Item[]> = {};
+      for (const k of Object.keys(t)) n[k] = fix(t[k]);
+      return n;
+    });
+  }, []);
+
   const value = useMemo(
     () => ({
       ready, kept, trash, favorites, categories, tagged, stats, apply, undo, canUndo: histLen > 0,
-      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag,
+      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, synced, markSynced,
     }),
     [ready, kept, trash, favorites, categories, tagged, stats, apply, undo, histLen,
-      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag],
+      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, synced, markSynced],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
