@@ -46,6 +46,7 @@ export function RoundButton({
   color,
   disabled,
   badge,
+  badgeColor,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
@@ -53,6 +54,7 @@ export function RoundButton({
   color: string;
   disabled?: boolean;
   badge?: number;
+  badgeColor?: string;
 }) {
   return (
     <Pressable
@@ -73,8 +75,8 @@ export function RoundButton({
     >
       <Ionicons name={icon} size={size * 0.45} color={color} />
       {!!badge && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{badge > 999 ? '999+' : badge}</Text>
+        <View style={[styles.badge, badgeColor ? { backgroundColor: badgeColor } : null]}>
+          <Text style={[styles.badgeText, badgeColor ? { color: '#07070D' } : null]}>{badge > 999 ? '999+' : badge}</Text>
         </View>
       )}
     </Pressable>

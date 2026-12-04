@@ -4,19 +4,29 @@ import type { Item } from './media';
 
 type Stats = { freedBytes: number; deletedCount: number; keptCount: number };
 
+export type Action = 'trash' | 'keep' | 'fav' | 'tag' | 'album';
+export type HistoryEntry = { item: Item; action: Action; cat?: string };
+
+export const DEFAULT_CATEGORIES = ['Travel', 'Family', 'Friends', 'Food', 'Pets', 'Documents', 'Memes'];
+
 type Store = {
   ready: boolean;
   kept: Set<string>;
   trash: Item[];
+  favorites: Item[];
+  categories: string[];
+  tagged: Record<string, Item[]>;
   stats: Stats;
-  keep: (item: Item) => void;
-  toTrash: (item: Item) => void;
-  undo: () => { item: Item; dir: 'left' | 'right' } | null;
+  apply: (item: Item, action: Action, cat?: string) => void;
+  undo: () => HistoryEntry | null;
   canUndo: boolean;
   restore: (id: string) => void;
   clearTrash: () => void;
   onDeleted: (items: Item[]) => void;
-  resetProgress: () => void;
+  addCategory: (name: string) => void;
+  removeCategory: (name: string) => void;
+  unfavorite: (id: string) => void;
+  untag: (cat: string, id: string) => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -26,8 +36,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [kept, setKept] = useState<Set<string>>(new Set());
   const [trash, setTrash] = useState<Item[]>([]);
+  const [favorites, setFavorites] = useState<Item[]>([]);
+  const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORIES);
+  const [tagged, setTagged] = useState<Record<string, Item[]>>({});
   const [stats, setStats] = useState<Stats>({ freedBytes: 0, deletedCount: 0, keptCount: 0 });
-  const history = useRef<{ item: Item; dir: 'left' | 'right' }[]>([]);
+  const history = useRef<HistoryEntry[]>([]);
   const [histLen, setHistLen] = useState(0);
 
   useEffect(() => {
@@ -37,6 +50,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const d = JSON.parse(raw);
         setKept(new Set(d.kept ?? []));
         setTrash(d.trash ?? []);
+        setFavorites(d.favorites ?? []);
+        if (Array.isArray(d.categories) && d.categories.length) setCategories(d.categories);
+        setTagged(d.tagged ?? {});
         setStats({ freedBytes: 0, deletedCount: 0, keptCount: 0, ...(d.stats ?? {}) });
       })
       .catch(() => {})
@@ -46,49 +62,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready) return;
     const t = setTimeout(() => {
-      AsyncStorage.setItem(KEY, JSON.stringify({ kept: [...kept], trash, stats })).catch(() => {});
+      AsyncStorage.setItem(
+        KEY,
+        JSON.stringify({ kept: [...kept], trash, favorites, categories, tagged, stats }),
+      ).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
-  }, [ready, kept, trash, stats]);
+  }, [ready, kept, trash, favorites, categories, tagged, stats]);
 
-  const push = (e: { item: Item; dir: 'left' | 'right' }) => {
-    history.current.push(e);
-    if (history.current.length > 50) history.current.shift();
-    setHistLen(history.current.length);
+  const addKept = (id: string, delta: 1 | -1) => {
+    setKept((s) => {
+      const n = new Set(s);
+      if (delta > 0) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+    setStats((s) => ({ ...s, keptCount: Math.max(0, s.keptCount + delta) }));
   };
 
-  const keep = useCallback((item: Item) => {
-    setKept((s) => new Set(s).add(item.id));
-    setStats((s) => ({ ...s, keptCount: s.keptCount + 1 }));
-    push({ item, dir: 'right' });
-  }, []);
-
-  const toTrash = useCallback((item: Item) => {
-    setTrash((t) => (t.some((x) => x.id === item.id) ? t : [item, ...t]));
-    push({ item, dir: 'left' });
+  const apply = useCallback((item: Item, action: Action, cat?: string) => {
+    if (action === 'trash') {
+      setTrash((t) => (t.some((x) => x.id === item.id) ? t : [item, ...t]));
+    } else {
+      addKept(item.id, 1);
+      if (action === 'fav') {
+        setFavorites((f) => (f.some((x) => x.id === item.id) ? f : [item, ...f]));
+      } else if (action === 'tag' && cat) {
+        setTagged((t) => {
+          const list = t[cat] ?? [];
+          return list.some((x) => x.id === item.id) ? t : { ...t, [cat]: [item, ...list] };
+        });
+      }
+    }
+    // Album moves change files on the phone, so undo skips them.
+    if (action !== 'album') {
+      history.current.push({ item, action, cat });
+      if (history.current.length > 50) history.current.shift();
+      setHistLen(history.current.length);
+    }
   }, []);
 
   const undo = useCallback(() => {
     const last = history.current.pop();
     setHistLen(history.current.length);
     if (!last) return null;
-    if (last.dir === 'right') {
-      setKept((s) => {
-        const n = new Set(s);
-        n.delete(last.item.id);
-        return n;
-      });
-      setStats((s) => ({ ...s, keptCount: Math.max(0, s.keptCount - 1) }));
+    const { item, action, cat } = last;
+    if (action === 'trash') {
+      setTrash((t) => t.filter((x) => x.id !== item.id));
     } else {
-      setTrash((t) => t.filter((x) => x.id !== last.item.id));
+      addKept(item.id, -1);
+      if (action === 'fav') setFavorites((f) => f.filter((x) => x.id !== item.id));
+      if (action === 'tag' && cat) {
+        setTagged((t) => ({ ...t, [cat]: (t[cat] ?? []).filter((x) => x.id !== item.id) }));
+      }
     }
     return last;
   }, []);
 
-  const restore = useCallback((id: string) => {
-    setTrash((t) => t.filter((x) => x.id !== id));
-  }, []);
-
+  const restore = useCallback((id: string) => setTrash((t) => t.filter((x) => x.id !== id)), []);
   const clearTrash = useCallback(() => setTrash([]), []);
 
   const onDeleted = useCallback((items: Item[]) => {
@@ -100,18 +131,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setHistLen(history.current.length);
   }, []);
 
-  const resetProgress = useCallback(() => {
-    setKept(new Set());
-    history.current = [];
-    setHistLen(0);
+  const addCategory = useCallback((name: string) => {
+    const n = name.trim();
+    if (!n) return;
+    setCategories((c) => (c.some((x) => x.toLowerCase() === n.toLowerCase()) ? c : [...c, n]));
   }, []);
+
+  const removeCategory = useCallback((name: string) => {
+    setCategories((c) => c.filter((x) => x !== name));
+    setTagged((t) => {
+      const n = { ...t };
+      delete n[name];
+      return n;
+    });
+  }, []);
+
+  const unfavorite = useCallback((id: string) => setFavorites((f) => f.filter((x) => x.id !== id)), []);
+  const untag = useCallback(
+    (cat: string, id: string) => setTagged((t) => ({ ...t, [cat]: (t[cat] ?? []).filter((x) => x.id !== id) })),
+    [],
+  );
 
   const value = useMemo(
     () => ({
-      ready, kept, trash, stats, keep, toTrash, undo, canUndo: histLen > 0,
-      restore, clearTrash, onDeleted, resetProgress,
+      ready, kept, trash, favorites, categories, tagged, stats, apply, undo, canUndo: histLen > 0,
+      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag,
     }),
-    [ready, kept, trash, stats, keep, toTrash, undo, histLen, restore, clearTrash, onDeleted, resetProgress],
+    [ready, kept, trash, favorites, categories, tagged, stats, apply, undo, histLen,
+      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -4,7 +4,12 @@ Clean your phone gallery with Tinder-style swipes. Left to wipe, right to keep.
 
 ## Features
 
-- Swipe cards with KEEP and WIPE stamps, haptics and a neon glow
+- Swipe cards with KEEP, WIPE and FAV stamps, haptics and a neon glow
+- Full uncropped photos with a blurred backdrop, tap to open full screen
+- Videos autoplay on the card, tap to watch with sound
+- Swipe up to favorite
+- Organize sheet: in-app categories or move to a real phone album
+- Library screen for favorites and categories
 - Trash bin: review everything before one batch delete
 - Undo the last 50 swipes
 - Filters: Recent, Oldest, Screenshots, Videos, By month

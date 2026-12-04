@@ -6,6 +6,7 @@ import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Celebration } from '../components/Celebration';
 import { GradientButton, tap } from '../components/ui';
+import { Viewer } from '../components/Viewer';
 import { deleteItems, type Item } from '../media';
 import { useStore } from '../store';
 import { colors, formatBytes, gradients } from '../theme';
@@ -17,6 +18,7 @@ export function Trash({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [freed, setFreed] = useState<{ bytes: number; count: number } | null>(null);
   const [msg, setMsg] = useState('');
+  const [open, setOpen] = useState<Item | null>(null);
   const gap = 6;
   const cell = (width - 32 - gap * 2) / 3;
   const total = store.trash.reduce((a, t) => a + (t.size || 0), 0);
@@ -64,7 +66,7 @@ export function Trash({ onBack }: { onBack: () => void }) {
         </View>
       ) : (
         <>
-          <Text style={styles.tip}>Tap a photo to restore it</Text>
+          <Text style={styles.tip}>Tap a photo to preview or restore it</Text>
           <FlatList
             data={store.trash}
             keyExtractor={(i) => i.id}
@@ -73,10 +75,7 @@ export function Trash({ onBack }: { onBack: () => void }) {
             contentContainerStyle={{ paddingHorizontal: 16, gap, paddingBottom: 140 }}
             renderItem={({ item }) => (
               <Pressable
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                  store.restore(item.id);
-                }}
+                onPress={() => setOpen(item)}
                 style={({ pressed }) => [styles.cell, { width: cell, height: cell, opacity: pressed ? 0.6 : 1 }]}
               >
                 <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
@@ -99,6 +98,18 @@ export function Trash({ onBack }: { onBack: () => void }) {
           </View>
         </>
       )}
+
+      <Viewer
+        item={open}
+        onClose={() => setOpen(null)}
+        actionLabel="Restore"
+        onAction={() => {
+          if (!open) return;
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+          store.restore(open.id);
+          setOpen(null);
+        }}
+      />
 
       {freed && <Celebration bytes={freed.bytes} count={freed.count} onDone={() => { setFreed(null); onBack(); }} />}
     </View>

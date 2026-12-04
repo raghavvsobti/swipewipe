@@ -1,8 +1,7 @@
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useImperativeHandle, useMemo } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -14,23 +13,26 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { fileSize, type Item } from '../media';
 import { colors, formatBytes, formatDate, formatDuration } from '../theme';
+import { Backdrop, CardVideo, FullPhoto } from './Media';
 
-export type CardHandle = { swipe: (dir: 'left' | 'right') => void };
+export type Dir = 'left' | 'right' | 'up';
+export type CardHandle = { swipe: (dir: Dir) => void };
 
 type Props = {
   item: Item;
   depth: number;
-  enterFrom?: 'left' | 'right' | null;
-  onSwiped: (item: Item, dir: 'left' | 'right') => void;
-  onDrag?: (progress: number) => void;
+  enterFrom?: Dir | null;
+  onSwiped: (item: Item, dir: Dir) => void;
+  onOpen: (item: Item) => void;
   ref?: React.Ref<CardHandle>;
 };
 
-export function SwipeCard({ item, depth, enterFrom, onSwiped, ref }: Props) {
-  const { width } = useWindowDimensions();
+export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref }: Props) {
+  const { width, height } = useWindowDimensions();
   const threshold = width * 0.28;
-  const tx = useSharedValue(enterFrom ? (enterFrom === 'left' ? -width * 1.4 : width * 1.4) : 0);
-  const ty = useSharedValue(0);
+  const upThreshold = height * 0.16;
+  const tx = useSharedValue(enterFrom === 'left' ? -width * 1.4 : enterFrom === 'right' ? width * 1.4 : 0);
+  const ty = useSharedValue(enterFrom === 'up' ? -height : 0);
   const d = useSharedValue(depth);
   const isTop = depth === 0;
 
@@ -44,23 +46,34 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, ref }: Props) {
   }, [depth, d]);
 
   useEffect(() => {
-    if (enterFrom) tx.value = withSpring(0, { damping: 16, stiffness: 140 });
-  }, [enterFrom, tx]);
+    if (!enterFrom) return;
+    tx.value = withSpring(0, { damping: 16, stiffness: 140 });
+    ty.value = withSpring(0, { damping: 16, stiffness: 140 });
+  }, [enterFrom, tx, ty]);
 
-  const done = (dir: 'left' | 'right') => onSwiped(item, dir);
+  const done = (dir: Dir) => onSwiped(item, dir);
+  const open = () => onOpen(item);
 
-  const fly = (dir: 'left' | 'right') => {
-    const target = (dir === 'left' ? -1 : 1) * width * 1.5;
-    tx.value = withTiming(target, { duration: 260 }, (finished) => {
-      'worklet';
-      if (finished) scheduleOnRN(done, dir);
-    });
+  const fly = (dir: Dir) => {
+    const cfg = { duration: 260 };
+    if (dir === 'up') {
+      ty.value = withTiming(-height * 1.2, cfg, (f) => {
+        'worklet';
+        if (f) scheduleOnRN(done, dir);
+      });
+    } else {
+      tx.value = withTiming((dir === 'left' ? -1 : 1) * width * 1.5, cfg, (f) => {
+        'worklet';
+        if (f) scheduleOnRN(done, dir);
+      });
+    }
   };
 
   useImperativeHandle(ref, () => ({ swipe: fly }));
 
   const pan = usePanGesture({
     enabled: isTop,
+    minDistance: 8,
     onUpdate: (e) => {
       'worklet';
       tx.value = e.translationX;
@@ -68,14 +81,20 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, ref }: Props) {
     },
     onDeactivate: (e) => {
       'worklet';
-      const goRight = e.translationX > threshold || e.velocityX > 900;
-      const goLeft = e.translationX < -threshold || e.velocityX < -900;
-      if (goRight || goLeft) {
-        const dir = goRight ? 'right' : 'left';
-        const target = (goRight ? 1 : -1) * width * 1.5;
-        tx.value = withTiming(target, { duration: 220 }, (finished) => {
+      const absX = Math.abs(e.translationX);
+      const goUp = (e.translationY < -upThreshold || e.velocityY < -1100) && absX < threshold;
+      const goRight = !goUp && (e.translationX > threshold || e.velocityX > 900);
+      const goLeft = !goUp && (e.translationX < -threshold || e.velocityX < -900);
+      if (goUp) {
+        ty.value = withTiming(-height * 1.2, { duration: 220 }, (f) => {
           'worklet';
-          if (finished) scheduleOnRN(done, dir);
+          if (f) scheduleOnRN(done, 'up');
+        });
+      } else if (goRight || goLeft) {
+        const dir = goRight ? 'right' : 'left';
+        tx.value = withTiming((goRight ? 1 : -1) * width * 1.5, { duration: 220 }, (f) => {
+          'worklet';
+          if (f) scheduleOnRN(done, dir);
         });
         ty.value = withTiming(ty.value + e.velocityY * 0.1, { duration: 220 });
       } else {
@@ -84,6 +103,16 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, ref }: Props) {
       }
     },
   });
+
+  const tap = useTapGesture({
+    enabled: isTop,
+    onActivate: () => {
+      'worklet';
+      scheduleOnRN(open);
+    },
+  });
+
+  const gesture = useCompetingGestures(pan, tap);
 
   const cardStyle = useAnimatedStyle(() => {
     const rot = interpolate(tx.value, [-width, 0, width], [-14, 0, 14], Extrapolation.CLAMP);
@@ -100,49 +129,50 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, ref }: Props) {
 
   const keepStyle = useAnimatedStyle(() => ({
     opacity: interpolate(tx.value, [20, threshold], [0, 1], Extrapolation.CLAMP),
-    transform: [{ rotate: '-14deg' }, { scale: interpolate(tx.value, [0, threshold], [0.7, 1], Extrapolation.CLAMP) }],
+    transform: [{ rotate: '-14deg' }],
   }));
   const delStyle = useAnimatedStyle(() => ({
     opacity: interpolate(tx.value, [-threshold, -20], [1, 0], Extrapolation.CLAMP),
-    transform: [{ rotate: '14deg' }, { scale: interpolate(tx.value, [-threshold, 0], [1, 0.7], Extrapolation.CLAMP) }],
+    transform: [{ rotate: '14deg' }],
   }));
-  const glowKeep = useAnimatedStyle(() => ({
-    opacity: interpolate(tx.value, [0, threshold], [0, 0.55], Extrapolation.CLAMP),
+  const favStyle = useAnimatedStyle(() => ({
+    opacity:
+      interpolate(ty.value, [-upThreshold, -20], [1, 0], Extrapolation.CLAMP) *
+      interpolate(Math.abs(tx.value), [0, threshold], [1, 0], Extrapolation.CLAMP),
   }));
-  const glowDel = useAnimatedStyle(() => ({
-    opacity: interpolate(tx.value, [-threshold, 0], [0.55, 0], Extrapolation.CLAMP),
-  }));
+  const glowKeep = useAnimatedStyle(() => ({ opacity: interpolate(tx.value, [0, threshold], [0, 0.6], Extrapolation.CLAMP) }));
+  const glowDel = useAnimatedStyle(() => ({ opacity: interpolate(tx.value, [-threshold, 0], [0.6, 0], Extrapolation.CLAMP) }));
+  const glowFav = useAnimatedStyle(() => ({ opacity: interpolate(ty.value, [-upThreshold, 0], [0.6, 0], Extrapolation.CLAMP) }));
 
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={gesture}>
       <Animated.View style={[styles.card, { zIndex: 10 - depth }, cardStyle]}>
-        <Image
-          source={{ uri: item.uri }}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          transition={150}
-          recyclingKey={item.id}
-        />
-        <Animated.View style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.keep }, glowKeep]} />
-        <Animated.View style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.del }, glowDel]} />
+        <Backdrop item={item} />
+        {item.isVideo && isTop ? <CardVideo item={item} /> : <FullPhoto item={item} />}
 
-        <LinearGradient colors={['rgba(0,0,0,0.55)', 'transparent']} style={styles.topShade} />
-        <LinearGradient colors={['transparent', 'rgba(7,7,13,0.95)']} style={styles.bottomShade} />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.keep }, glowKeep]} />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.del }, glowDel]} />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.gold }, glowFav]} />
 
-        <Animated.View style={[styles.stamp, styles.stampKeep, keepStyle]}>
+        <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(7,7,13,0.95)']} style={styles.bottomShade} />
+
+        <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampKeep, keepStyle]}>
           <Text style={[styles.stampText, { color: colors.keep }]}>KEEP</Text>
         </Animated.View>
-        <Animated.View style={[styles.stamp, styles.stampDel, delStyle]}>
+        <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampDel, delStyle]}>
           <Text style={[styles.stampText, { color: colors.del }]}>WIPE</Text>
+        </Animated.View>
+        <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampFav, favStyle]}>
+          <Text style={[styles.stampText, { color: colors.gold }]}>★ FAV</Text>
         </Animated.View>
 
         {item.isVideo && (
-          <View style={styles.videoBadge}>
+          <View style={styles.videoBadge} pointerEvents="none">
             <Text style={styles.videoText}>▶ {formatDuration(item.duration)}</Text>
           </View>
         )}
 
-        <View style={styles.meta}>
+        <View style={styles.meta} pointerEvents="none">
           <Text style={styles.date}>{formatDate(item.creationTime)}</Text>
           <View style={styles.row}>
             <View style={styles.pill}>
@@ -153,10 +183,10 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, ref }: Props) {
                 {item.width}×{item.height}
               </Text>
             </View>
+            <View style={styles.pill}>
+              <Text style={styles.pillText}>Tap to expand</Text>
+            </View>
           </View>
-          <Text style={styles.file} numberOfLines={1}>
-            {item.filename}
-          </Text>
         </View>
       </Animated.View>
     </GestureDetector>
@@ -177,8 +207,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   glow: { borderWidth: 4, borderRadius: 28 },
-  topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 110 },
-  bottomShade: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 180 },
+  bottomShade: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 150 },
   stamp: {
     position: 'absolute',
     top: 42,
@@ -190,7 +219,8 @@ const styles = StyleSheet.create({
   },
   stampKeep: { left: 24, borderColor: colors.keep },
   stampDel: { right: 24, borderColor: colors.del },
-  stampText: { fontSize: 36, fontWeight: '900', letterSpacing: 3 },
+  stampFav: { alignSelf: 'center', top: undefined, bottom: 130, borderColor: colors.gold },
+  stampText: { fontSize: 34, fontWeight: '900', letterSpacing: 3 },
   videoBadge: {
     position: 'absolute',
     top: 18,
@@ -201,15 +231,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   videoText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  meta: { position: 'absolute', left: 20, right: 20, bottom: 20 },
-  date: { color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
-  row: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  pill: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
+  meta: { position: 'absolute', left: 20, right: 20, bottom: 18 },
+  date: { color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
+  row: { flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' },
+  pill: { backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   pillText: { color: colors.text, fontSize: 12, fontWeight: '700' },
-  file: { color: colors.muted, fontSize: 12, marginTop: 8 },
 });

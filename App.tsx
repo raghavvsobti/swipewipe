@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ML, type Filter } from './src/media';
 import { Home } from './src/screens/Home';
+import { Library } from './src/screens/Library';
 import { Months } from './src/screens/Months';
 import { Onboarding } from './src/screens/Onboarding';
 import { Trash } from './src/screens/Trash';
@@ -13,7 +14,7 @@ import { StoreProvider } from './src/store';
 import { gradients } from './src/theme';
 
 type Perm = 'unknown' | 'granted' | 'limited' | 'denied' | 'ask';
-type Screen = 'home' | 'trash' | 'months';
+type Screen = 'home' | 'trash' | 'months' | 'library';
 
 export default function App() {
   return (
@@ -84,9 +85,11 @@ function Root() {
           setFilter={setFilter}
           openTrash={() => setScreen('trash')}
           openMonths={() => setScreen('months')}
+          openLibrary={() => setScreen('library')}
         />
       )}
       {screen === 'trash' && <Trash onBack={() => setScreen('home')} />}
+      {screen === 'library' && <Library onBack={() => setScreen('home')} />}
       {screen === 'months' && (
         <Months
           onBack={() => setScreen('home')}
