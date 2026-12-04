@@ -4,7 +4,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { openInGallery, shareItem, type Item } from '../media';
+import { shareItem, type Item } from '../media';
+import { useMode } from '../mode';
+import { openExternal } from '../source';
+import { FileViewer } from './FileView';
 import { colors, formatBytes, formatDate } from '../theme';
 import { useSharedVideo, ViewerVideo } from './Media';
 import { Zoomable } from './Zoomable';
@@ -55,6 +58,7 @@ export function Viewer({ items, index, onClose, actions }: Props) {
   const item = items[cur];
   const close = () => onClose(cur);
   const player = useSharedVideo(item, false, visible);
+  const mode = useMode();
 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={close} statusBarTranslucent>
@@ -77,7 +81,17 @@ export function Viewer({ items, index, onClose, actions }: Props) {
             onMomentumScrollEnd={(e) => setCur(Math.round(e.nativeEvent.contentOffset.x / width))}
             renderItem={({ item: it, index: i }) => (
               <View style={{ width, height }}>
-                {it.isVideo ? (
+                {it.isFile ? (
+                  <FileViewer
+                    item={it}
+                    width={width}
+                    height={height}
+                    active={i === cur}
+                    onZoomChange={setZoomed}
+                    onSingleTap={() => setChrome((c) => !c)}
+                    onOpenExternal={() => openExternal(mode, it).catch(() => {})}
+                  />
+                ) : it.isVideo ? (
                   i === cur ? (
                     <ViewerVideo item={it} player={player} />
                   ) : (
@@ -109,7 +123,7 @@ export function Viewer({ items, index, onClose, actions }: Props) {
                 {cur + 1} of {items.length} · {formatBytes(item.size)} · {item.width}×{item.height}
               </Text>
             </View>
-            <Pressable onPress={() => openInGallery(item).catch(() => {})} hitSlop={12} style={styles.icon}>
+            <Pressable onPress={() => openExternal(mode, item).catch(() => {})} hitSlop={12} style={styles.icon}>
               <Ionicons name="open-outline" size={22} color="#fff" />
             </Pressable>
             <Pressable onPress={() => shareItem(item).catch(() => {})} hitSlop={12} style={styles.icon}>

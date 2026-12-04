@@ -13,7 +13,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ML, type Item } from '../media';
+import type { Item } from '../media';
+import { useMode } from '../mode';
+import { listAlbums, pathOf, type Album } from '../source';
 import { useStore } from '../store';
 import { colors } from '../theme';
 import { tap } from './ui';
@@ -23,7 +25,7 @@ export type OrganizePick =
   | { type: 'share' }
   | { type: 'gallery' }
   | { type: 'tags'; cats: string[] }
-  | { type: 'album'; album: ML.Album }
+  | { type: 'album'; album: Album }
   | { type: 'newAlbum'; name: string };
 
 type Props = {
@@ -46,7 +48,10 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const store = useStore();
-  const [albums, setAlbums] = useState<ML.Album[] | null>(null);
+  const [albums, setAlbums] = useState<Album[] | null>(null);
+  const mode = useMode();
+  const files = mode === 'files';
+  const [q, setQ] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [newCat, setNewCat] = useState('');
   const [newAlbum, setNewAlbum] = useState('');
@@ -58,19 +63,28 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
     setCatInput(false);
     setAlbumInput(false);
     setPicked(item ? store.catsOf(item.id) : []);
-    ML.getAlbumsAsync()
-      .then((a) => setAlbums([...a].sort((x, y) => y.assetCount - x.assetCount)))
+    setQ('');
+    listAlbums(mode)
+      .then((a) => setAlbums([...a].sort((x, y) => y.count - x.count)))
       .catch(() => setAlbums([]));
     // Only reset when the sheet opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  const cats = useMemo(() => recentFirst(store.categories, (c) => c, store.recentCats), [store.categories, store.recentCats]);
-  const sortedAlbums = useMemo(
-    () => (albums ? recentFirst(albums, (a) => a.title, store.recentAlbums) : null),
-    [albums, store.recentAlbums],
+  const needle = q.trim().toLowerCase();
+  const cats = useMemo(
+    () => recentFirst(store.categories, (c) => c, store.recentCats).filter((c) => !needle || c.toLowerCase().includes(needle)),
+    [store.categories, store.recentCats, needle],
   );
-  const currentAlbum = item?.albumId ? albums?.find((a) => a.id === item.albumId)?.title : undefined;
+  const sortedAlbums = useMemo(
+    () =>
+      albums
+        ? recentFirst(albums, (a) => a.title, store.recentAlbums).filter((a) => !needle || a.title.toLowerCase().includes(needle))
+        : null,
+    [albums, store.recentAlbums, needle],
+  );
+  const itemAlbumId = item ? (files ? pathOf(item).split('/').slice(0, -1).join('/') : item.albumId) : undefined;
+  const currentAlbum = itemAlbumId ? albums?.find((a) => a.id === itemAlbumId)?.title : undefined;
 
   const pick = (p: OrganizePick) => {
     tap();
@@ -91,8 +105,24 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
           <ScrollView style={{ maxHeight: height * 0.8 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Text style={styles.title}>{bulk ? `Organize ${count} items` : 'Organize'}</Text>
             <Text style={styles.sub}>
-              {currentAlbum && !bulk ? `Now in gallery album "${currentAlbum}". ` : ''}It counts as kept.
+              {currentAlbum && !bulk ? `Now in ${files ? 'folder' : 'gallery album'} "${currentAlbum}". ` : ''}It counts as kept.
             </Text>
+
+            <View style={styles.search}>
+              <Ionicons name="search" size={16} color={colors.muted} />
+              <TextInput
+                value={q}
+                onChangeText={setQ}
+                placeholder={files ? 'Search categories and folders' : 'Search categories and albums'}
+                placeholderTextColor={colors.muted}
+                style={styles.searchInput}
+              />
+              {!!q && (
+                <Pressable onPress={() => setQ('')} hitSlop={10}>
+                  <Ionicons name="close-circle" size={16} color={colors.muted} />
+                </Pressable>
+              )}
+            </View>
 
             {bulk ? (
               <View style={styles.quickRow}>
@@ -113,7 +143,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
               </Pressable>
               <Pressable onPress={() => pick({ type: 'gallery' })} style={[styles.quick, { borderColor: 'rgba(0,245,160,0.5)' }]}>
                 <Ionicons name="open-outline" size={20} color={colors.keep} />
-                <Text style={styles.quickText}>Gallery</Text>
+                <Text style={styles.quickText}>{files ? 'Open with' : 'Gallery'}</Text>
               </Pressable>
             </View>
             )}
@@ -177,7 +207,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
               </Text>
             </Pressable>
 
-            <Text style={styles.section}>MOVE TO PHONE ALBUM</Text>
+            <Text style={styles.section}>{files ? 'MOVE TO FOLDER' : 'MOVE TO PHONE ALBUM'}</Text>
             {sortedAlbums === null || busy ? (
               <ActivityIndicator color={colors.accent} style={{ marginVertical: 12 }} />
             ) : (
@@ -185,11 +215,11 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
                 {!albumInput && (
                   <Pressable onPress={() => setAlbumInput(true)} style={[styles.chip, styles.chipNew]}>
                     <Ionicons name="add" size={16} color={colors.accent} />
-                    <Text style={[styles.chipText, { color: colors.accent }]}>New album</Text>
+                    <Text style={[styles.chipText, { color: colors.accent }]}>{files ? 'New folder' : 'New album'}</Text>
                   </Pressable>
                 )}
                 {sortedAlbums.map((a) => {
-                  const here = !bulk && a.id === item?.albumId;
+                  const here = !bulk && a.id === itemAlbumId;
                   return (
                     <Pressable
                       key={a.id}
@@ -199,7 +229,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
                     >
                       <Ionicons name={here ? 'location' : 'folder-outline'} size={14} color={here ? colors.keep : colors.muted} />
                       <Text style={styles.chipText}>{a.title}</Text>
-                      <Text style={styles.chipCount}>{a.assetCount}</Text>
+                      <Text style={styles.chipCount}>{a.count}</Text>
                     </Pressable>
                   );
                 })}
@@ -211,7 +241,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
                   autoFocus
                   value={newAlbum}
                   onChangeText={setNewAlbum}
-                  placeholder="Album name"
+                  placeholder={files ? 'Folder name' : 'Album name'}
                   placeholderTextColor={colors.muted}
                   style={styles.input}
                   maxLength={40}
@@ -230,7 +260,9 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
               </View>
             )}
             <Text style={styles.note}>
-              Categories live in SwipeWipe, one photo fits many. A phone album moves the file itself, so a photo sits in one album and never gets copied.
+              {files
+                ? 'Categories live in SwipeWipe, one file fits many. A folder move goes to Documents/<name> and never copies the file.'
+                : 'Categories live in SwipeWipe, one photo fits many. A phone album moves the file itself, so a photo sits in one album and never gets copied.'}
             </Text>
           </ScrollView>
         </View>
@@ -254,6 +286,19 @@ const styles = StyleSheet.create({
   grabber: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.border, alignSelf: 'center', marginBottom: 14 },
   title: { color: colors.text, fontSize: 24, fontWeight: '900' },
   sub: { color: colors.muted, fontSize: 13, marginTop: 4 },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+    height: 42,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  searchInput: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 0 },
   quickRow: { flexDirection: 'row', gap: 8, marginTop: 16 },
   quick: {
     flex: 1,

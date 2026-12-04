@@ -8,7 +8,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Process
+import android.provider.Settings
 import android.provider.MediaStore
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult.Companion.ACTION_INTENT_SENDER_REQUEST
@@ -56,6 +58,78 @@ class SwipeWipeMediaModule : Module() {
 
     RegisterActivityContracts {
       writeLauncher = registerForActivityResult(WriteRequestContract())
+    }
+
+    Events("onScanProgress")
+
+    // ----- files mode -----
+
+    AsyncFunction("hasAllFilesAccess") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
+      else context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
+    AsyncFunction("requestAllFilesAccess") {
+      val activity = appContext.currentActivity ?: throw CodedException("ERR_ACTIVITY", "No activity", null)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val intent = try {
+          Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+        } catch (e: Exception) {
+          Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+        }
+        activity.startActivity(intent)
+      } else {
+        activity.requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 4242)
+      }
+      true
+    }
+
+    AsyncFunction("queryFiles") Coroutine { kinds: List<String>, sort: String, offset: Int, limit: Int, from: Double?, to: Double?, folder: String? ->
+      withContext(Dispatchers.IO) { FileOps.query(context, kinds, sort, offset, limit, from, to, folder) }
+    }
+
+    AsyncFunction("fileDates") Coroutine { ->
+      withContext(Dispatchers.IO) { FileOps.dates(context) }
+    }
+
+    AsyncFunction("fileFolders") Coroutine { ->
+      withContext(Dispatchers.IO) { FileOps.folders(context) }
+    }
+
+    AsyncFunction("moveFiles") Coroutine { paths: List<String>, folder: String ->
+      withContext(Dispatchers.IO) { FileOps.move(context, paths, folder) }
+    }
+
+    AsyncFunction("renameFolder") Coroutine { path: String, newName: String ->
+      withContext(Dispatchers.IO) { FileOps.renameFolder(context, path, newName) }
+    }
+
+    AsyncFunction("deleteFiles") Coroutine { paths: List<String> ->
+      withContext(Dispatchers.IO) { FileOps.delete(context, paths) }
+    }
+
+    AsyncFunction("contentUriForPath") Coroutine { path: String ->
+      withContext(Dispatchers.IO) { FileOps.contentUri(context, path) }
+    }
+
+    AsyncFunction("pdfPage") Coroutine { path: String, page: Int, width: Int ->
+      withContext(Dispatchers.IO) { FileOps.pdfPage(context, path, page, width) }
+    }
+
+    AsyncFunction("readText") Coroutine { path: String, maxBytes: Int ->
+      withContext(Dispatchers.IO) { FileOps.readText(path, maxBytes) }
+    }
+
+    AsyncFunction("officeText") Coroutine { path: String ->
+      withContext(Dispatchers.IO) { FileOps.office(path) }
+    }
+
+    AsyncFunction("findDuplicates") Coroutine { media: Boolean ->
+      withContext(Dispatchers.IO) {
+        FileOps.duplicates(context, media) { done, total ->
+          sendEvent("onScanProgress", mapOf("done" to done, "total" to total))
+        }
+      }
     }
 
     AsyncFunction("moveToFolder") Coroutine { ids: List<String>, folder: String ->

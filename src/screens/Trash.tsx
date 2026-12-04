@@ -8,13 +8,16 @@ import { GradientButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
 import { PhotoGrid } from '../components/PhotoGrid';
 import { SelectionBar, SelectionHeader } from '../components/SelectionBar';
-import { deleteItems, type Item } from '../media';
+import type { Item } from '../media';
+import { useMode } from '../mode';
+import { deleteMany } from '../source';
 import { useStore } from '../store';
 import { colors, formatBytes, gradients } from '../theme';
 
 export function Trash({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const store = useStore();
+  const mode = useMode();
   const [busy, setBusy] = useState(false);
   const [freed, setFreed] = useState<{ bytes: number; count: number } | null>(null);
   const [msg, setMsg] = useState('');
@@ -30,7 +33,7 @@ export function Trash({ onBack }: { onBack: () => void }) {
     setBusy(true);
     setMsg('');
     setSelected(new Set());
-    const ok = await deleteItems(items.map((i) => i.id));
+    const ok = await deleteMany(mode, items);
     setBusy(false);
     if (ok) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});

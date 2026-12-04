@@ -25,6 +25,14 @@ Clean your phone gallery with Tinder-style swipes. Left to wipe, right to keep.
 - Storage freed counter and a confetti finish
 - No login. Nothing leaves your phone.
 
+## Files mode
+
+A Photos / Files switch on the home screen. Files mode swipes through PDFs, Word, Excel, PowerPoint, text, ZIPs, APKs and eBooks. It needs Android's "All files access". PDFs render page by page with zoom; Office files show their text, slides and first sheet; text files show in full. Files keep their own favorites, categories, trash and folders (Documents/<name>).
+
+## Duplicates
+
+Finds exact copies (same size, then same bytes: full MD5 up to 20 MB, head + tail + size above that), keeps the oldest, and sends the rest to the trash.
+
 ## Where data lives
 
 All lists (kept, trash, favorites, categories) sit in AsyncStorage on the phone as one JSON record of ids and paths. No photo gets copied. A phone album move changes the file's folder in place (DCIM/<album>), through the local native module in `modules/swipewipe-media`.

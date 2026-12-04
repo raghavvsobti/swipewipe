@@ -1,41 +1,74 @@
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GradientButton } from './src/components/ui';
 import { ML, type Filter } from './src/media';
+import { ModeProvider, type Mode } from './src/mode';
+import { Duplicates } from './src/screens/Duplicates';
 import { Home } from './src/screens/Home';
 import { Library } from './src/screens/Library';
 import { Months } from './src/screens/Months';
 import { Onboarding } from './src/screens/Onboarding';
 import { Trash } from './src/screens/Trash';
-import { StoreProvider } from './src/store';
-import { gradients } from './src/theme';
+import { hasFileAccess, requestFileAccess } from './src/source';
+import { FILE_CATEGORIES, StoreProvider } from './src/store';
+import { colors, gradients } from './src/theme';
 
 type Perm = 'unknown' | 'granted' | 'limited' | 'denied' | 'ask';
-type Screen = 'home' | 'trash' | 'months' | 'library';
+type Screen = 'home' | 'trash' | 'months' | 'library' | 'dupes';
+const MODE_KEY = 'swipewipe:mode';
 
 export default function App() {
+  const [mode, setModeState] = useState<Mode | null>(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(MODE_KEY)
+      .then((m) => setModeState(m === 'files' ? 'files' : 'photos'))
+      .catch(() => setModeState('photos'));
+  }, []);
+
+  const setMode = (m: Mode) => {
+    setModeState(m);
+    AsyncStorage.setItem(MODE_KEY, m).catch(() => {});
+  };
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <StoreProvider>
-          <LinearGradient colors={gradients.bg} style={StyleSheet.absoluteFill} />
-          <StatusBar style="light" />
-          <Root />
-        </StoreProvider>
+        <LinearGradient colors={gradients.bg} style={StyleSheet.absoluteFill} />
+        <StatusBar style="light" />
+        {mode && (
+          <ModeProvider mode={mode}>
+            {/* Each mode keeps its own lists, categories and trash. */}
+            <StoreProvider
+              key={mode}
+              storageKey={mode === 'files' ? 'swipewipe:files:v1' : 'swipewipe:v1'}
+              defaults={mode === 'files' ? FILE_CATEGORIES : undefined}
+            >
+              <Root mode={mode} setMode={setMode} />
+            </StoreProvider>
+          </ModeProvider>
+        )}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
 
-function Root() {
+function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   const [perm, setPerm] = useState<Perm>('unknown');
   const [screen, setScreen] = useState<Screen>('home');
   const [filter, setFilter] = useState<Filter>({ kind: 'recent' });
 
   const check = useCallback(async () => {
+    if (mode === 'files') {
+      setPerm((await hasFileAccess()) ? 'granted' : 'ask');
+      return;
+    }
     try {
       const r = await ML.getPermissionsAsync(false, ['photo', 'video']);
       if (r.granted) setPerm(r.accessPrivileges === 'limited' ? 'limited' : 'granted');
@@ -43,9 +76,11 @@ function Root() {
     } catch {
       setPerm('ask');
     }
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
+    setFilter({ kind: 'recent' });
+    setScreen('home');
     check();
     const sub = AppState.addEventListener('change', (s) => s === 'active' && check());
     return () => sub.remove();
@@ -73,6 +108,9 @@ function Root() {
   };
 
   if (perm === 'unknown') return <View style={{ flex: 1 }} />;
+  if (mode === 'files' && perm !== 'granted') {
+    return <FilesAccess onBack={() => setMode('photos')} />;
+  }
   if (perm === 'ask' || perm === 'denied') {
     return <Onboarding onGrant={request} denied={perm === 'denied'} limited={false} />;
   }
@@ -86,10 +124,13 @@ function Root() {
           openTrash={() => setScreen('trash')}
           openMonths={() => setScreen('months')}
           openLibrary={() => setScreen('library')}
+          openDupes={() => setScreen('dupes')}
+          setMode={setMode}
         />
       )}
       {screen === 'trash' && <Trash onBack={() => setScreen('home')} />}
       {screen === 'library' && <Library onBack={() => setScreen('home')} />}
+      {screen === 'dupes' && <Duplicates onBack={() => setScreen('home')} openTrash={() => setScreen('trash')} />}
       {screen === 'months' && (
         <Months
           onBack={() => setScreen('home')}
@@ -102,3 +143,47 @@ function Root() {
     </View>
   );
 }
+
+/** Files mode needs Android's "All files access" before it sees documents. */
+function FilesAccess({ onBack }: { onBack: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.access, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
+      <Pressable onPress={onBack} style={styles.backRow} hitSlop={10}>
+        <Ionicons name="chevron-back" size={20} color={colors.text} />
+        <Text style={styles.backText}>Back to Photos</Text>
+      </Pressable>
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <View style={styles.icon}>
+          <Ionicons name="document-text" size={56} color={colors.accent} />
+        </View>
+        <Text style={styles.title}>Clean your files</Text>
+        <Text style={styles.body}>
+          PDFs, Word, Excel, slides, ZIPs and APKs hide in Downloads and WhatsApp folders. To see them, Android needs you to switch on
+          "All files access" for SwipeWipe.
+        </Text>
+        <Text style={styles.small}>Files never leave your phone. Turn it off any time in Settings.</Text>
+      </View>
+      <GradientButton label="Open settings" icon="settings" colorsList={gradients.brand} onPress={() => requestFileAccess().catch(() => {})} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  access: { flex: 1, paddingHorizontal: 24 },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  backText: { color: colors.text, fontWeight: '700' },
+  icon: {
+    width: 110,
+    height: 110,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  title: { color: colors.text, fontSize: 30, fontWeight: '900', marginTop: 24 },
+  body: { color: colors.muted, fontSize: 16, textAlign: 'center', lineHeight: 24, marginTop: 12 },
+  small: { color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 16 },
+});

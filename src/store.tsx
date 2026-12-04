@@ -13,6 +13,7 @@ export type Action = 'trash' | 'keep' | 'fav' | 'tag' | 'album';
 export type HistoryEntry = { item: Item; action: Action; cats?: string[] };
 
 export const DEFAULT_CATEGORIES = ['Travel', 'Family', 'Friends', 'Food', 'Pets', 'Documents', 'Memes'];
+export const FILE_CATEGORIES = ['Work', 'Bills', 'Receipts', 'Study', 'IDs', 'Travel', 'Personal'];
 export const FAV_LIST = '__fav__';
 
 type Store = {
@@ -56,16 +57,24 @@ type Store = {
 };
 
 const Ctx = createContext<Store | null>(null);
-const KEY = 'swipewipe:v1';
 
 const bump = (list: string[], name: string) => [name, ...list.filter((x) => x !== name)].slice(0, 30);
 
-export function StoreProvider({ children }: { children: React.ReactNode }) {
+export function StoreProvider({
+  children,
+  storageKey = 'swipewipe:v1',
+  defaults = DEFAULT_CATEGORIES,
+}: {
+  children: React.ReactNode;
+  storageKey?: string;
+  defaults?: string[];
+}) {
+  const KEY = storageKey;
   const [ready, setReady] = useState(false);
   const [kept, setKept] = useState<Set<string>>(new Set());
   const [trash, setTrash] = useState<Item[]>([]);
   const [favorites, setFavorites] = useState<Item[]>([]);
-  const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORIES);
+  const [categories, setCategories] = useState<string[]>(defaults);
   const [tagged, setTagged] = useState<Record<string, Item[]>>({});
   const [stats, setStats] = useState<Stats>({ freedBytes: 0, deletedCount: 0, keptCount: 0 });
   const [synced, setSynced] = useState<Record<string, string[]>>({});

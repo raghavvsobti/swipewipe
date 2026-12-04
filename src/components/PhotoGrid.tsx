@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import React from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Item } from '../media';
+import { FileThumb } from './FileView';
 import { colors } from '../theme';
 
 type Props = {
@@ -52,7 +53,11 @@ export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum
             delayLongPress={300}
             style={({ pressed }) => [styles.cell, { width: cell, height: cell, opacity: pressed ? 0.75 : 1 }]}
           >
-            <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
+            {item.isFile ? (
+              <FileThumb item={item} />
+            ) : (
+              <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
+            )}
             {item.isVideo && <Ionicons name="play-circle" size={22} color="#fff" style={styles.play} />}
             {trashIds?.has(item.id) && (
               <View style={styles.trashed}>

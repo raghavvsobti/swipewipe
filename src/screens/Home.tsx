@@ -8,7 +8,9 @@ import { SwipeCard, type CardHandle, type Dir } from '../components/SwipeCard';
 import { Chip, GradientButton, RoundButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
 import { useSharedVideo } from '../components/Media';
-import { describeError, getAlbumTitles, loadPage, moveToAlbum, openInGallery, shareItem, type Filter, type Item } from '../media';
+import { describeError, getAlbumTitles, shareItem, type Filter, type Item } from '../media';
+import { useMode, type Mode } from '../mode';
+import { filtersFor, folderOf, loadPage, moveTo, openExternal } from '../source';
 import { FAV_LIST, useStore, type Action } from '../store';
 import { colors, formatBytes, gradients, monthLabel } from '../theme';
 
@@ -18,11 +20,14 @@ type Props = {
   openTrash: () => void;
   openMonths: () => void;
   openLibrary: () => void;
+  openDupes: () => void;
+  setMode: (m: Mode) => void;
 };
 
 const dirFor: Record<Action, Dir> = { trash: 'left', keep: 'right', tag: 'right', album: 'right', fav: 'up' };
 
-export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: Props) {
+export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, openDupes, setMode }: Props) {
+  const mode = useMode();
   const insets = useSafeAreaInsets();
   const store = useStore();
   const [queue, setQueue] = useState<Item[]>([]);
@@ -67,7 +72,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
     try {
       let added: Item[] = [];
       for (let i = 0; i < 20 && added.length < 8 && p.hasMore; i++) {
-        const res = await loadPage(filter, p.cursor);
+        const res = await loadPage(mode, filter, p.cursor);
         if (gen !== page.current.gen) return;
         p.cursor = res.cursor;
         p.hasMore = res.hasMore && !!res.cursor;
@@ -85,7 +90,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
         setLoading(false);
       }
     }
-  }, [filter]);
+  }, [filter, mode]);
 
   useEffect(() => {
     if (!store.ready) return;
@@ -123,7 +128,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
       const list = lists.find((l) => store.autoAlbum[l]);
       if (list && !store.movedTo[item.id]) {
         const albumName = list === FAV_LIST ? 'Favorites' : list;
-        moveToAlbum([item], albumName)
+        moveTo(mode, [item], albumName)
           .then((moved) => {
             store.markSynced(list, albumName, [item.id], moved);
             setToast(`Also in gallery album "${albumName}"`);
@@ -159,7 +164,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
     if (!item) return;
     if (p.type === 'gallery') {
       setOrganizing(false);
-      openInGallery(item).catch(() => setToast('No gallery app found'));
+      openExternal(mode, item).catch(() => setToast('No app found to open this'));
       return;
     }
     if (p.type === 'share') {
@@ -181,7 +186,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
     setMoving(true);
     try {
       const name = p.type === 'album' ? p.album.title : p.name;
-      const moved = await moveToAlbum([item], name, p.type === 'album' ? p.album.id : undefined);
+      const moved = await moveTo(mode, [item], name, p.type === 'album' ? p.album.id : undefined);
       store.markSynced(null, name, [item.id], moved);
       getAlbumTitles(true).then(setTitles);
       setMoving(false);
@@ -195,12 +200,8 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
     }
   };
 
-  const filters: { f: Filter; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-    { f: { kind: 'recent' }, label: 'Recent', icon: 'time-outline' },
-    { f: { kind: 'oldest' }, label: 'Oldest', icon: 'hourglass-outline' },
-    { f: { kind: 'screenshots' }, label: 'Screenshots', icon: 'phone-portrait-outline' },
-    { f: { kind: 'videos' }, label: 'Videos', icon: 'videocam-outline' },
-  ];
+  const filters = filtersFor(mode);
+  const same = (a: Filter, b: Filter) => a.kind === b.kind && (a.kind !== 'type' || (b.kind === 'type' && a.type === b.type));
 
   const top3 = visible.slice(offset, offset + 3);
   const deckPlayer = useSharedVideo(top3[0], true, viewIndex === null && !organizing);
@@ -232,14 +233,24 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
           </Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
+          <RoundButton icon="copy-outline" size={46} color={colors.keep2} onPress={() => { tap(); openDupes(); }} />
           <RoundButton icon="albums-outline" size={46} color={colors.gold} onPress={() => { tap(); openLibrary(); }} badge={store.favorites.length} badgeColor={colors.gold} />
           <RoundButton icon="trash-outline" size={46} color={colors.del} onPress={() => { tap(); openTrash(); }} badge={store.trash.length} />
         </View>
       </View>
 
+      <View style={styles.modeRow}>
+        {(['photos', 'files'] as Mode[]).map((m) => (
+          <Pressable key={m} onPress={() => { tap(); setMode(m); }} style={[styles.modeBtn, mode === m && styles.modeOn]}>
+            <Ionicons name={m === 'photos' ? 'images' : 'document-text'} size={15} color={mode === m ? '#fff' : colors.muted} />
+            <Text style={[styles.modeText, mode === m && { color: '#fff' }]}>{m === 'photos' ? 'Photos' : 'Files'}</Text>
+          </Pressable>
+        ))}
+      </View>
+
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flexGrow: 0 }}>
         {filters.map(({ f, label, icon }) => (
-          <Chip key={label} label={label} icon={icon} active={filter.kind === f.kind} onPress={() => setFilter(f)} />
+          <Chip key={label} label={label} icon={icon} active={same(filter, f)} onPress={() => setFilter(f)} />
         ))}
         <Chip
           label={filter.kind === 'month' ? monthLabel(filter.key) : 'By month'}
@@ -280,7 +291,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
                 onSwiped={onSwiped}
                 onOpen={(it) => setViewIndex(Math.max(0, visible.indexOf(it)))}
                 player={depth === 0 ? deckPlayer : undefined}
-                albumName={item.albumId ? titles[item.albumId] : undefined}
+                albumName={item.isFile ? folderOf(item) : item.albumId ? titles[item.albumId] : undefined}
                 cats={store.catsOf(item.id)}
                 fav={store.isFav(item.id)}
                 ref={depth === 0 ? topRef : undefined}
@@ -339,6 +350,19 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  modeRow: {
+    flexDirection: 'row',
+    marginHorizontal: 20,
+    marginTop: 12,
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  modeBtn: { flex: 1, flexDirection: 'row', gap: 6, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  modeOn: { backgroundColor: colors.accent },
+  modeText: { color: colors.muted, fontWeight: '800', fontSize: 13 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12 },
   logo: { color: colors.text, fontSize: 30, fontWeight: '900', letterSpacing: -1 },
   sub: { color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 2 },

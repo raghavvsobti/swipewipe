@@ -1,8 +1,49 @@
-import { requireOptionalNativeModule } from 'expo';
+import { requireOptionalNativeModule, type EventSubscription } from 'expo';
+
+export type NativeFile = {
+  id: string;
+  path: string;
+  name: string;
+  size: number;
+  date: number;
+  mime: string | null;
+  kind: string;
+  isVideo?: boolean;
+};
+
+export type NativeFolder = { id: string; path: string; title: string; count: number };
+
+export type OfficeText =
+  | { kind: 'docx'; paragraphs: string[] }
+  | { kind: 'pptx'; slides: string[][] }
+  | { kind: 'xlsx'; rows: string[][] }
+  | { kind: 'none' };
 
 type SwipeWipeMediaModule = {
   /** Moves gallery items (MediaStore ids) into DCIM/<folder>/. Returns how many moved. */
   moveToFolder(ids: string[], folder: string): Promise<number>;
+  hasAllFilesAccess(): Promise<boolean>;
+  requestAllFilesAccess(): Promise<boolean>;
+  queryFiles(
+    kinds: string[],
+    sort: string,
+    offset: number,
+    limit: number,
+    from: number | null,
+    to: number | null,
+    folder: string | null,
+  ): Promise<{ items: NativeFile[]; hasMore: boolean; total: number }>;
+  fileDates(): Promise<{ id: string; date: number }[]>;
+  fileFolders(): Promise<NativeFolder[]>;
+  moveFiles(paths: string[], folder: string): Promise<Record<string, string>>;
+  renameFolder(path: string, newName: string): Promise<string>;
+  deleteFiles(paths: string[]): Promise<number>;
+  contentUriForPath(path: string): Promise<string | null>;
+  pdfPage(path: string, page: number, width: number): Promise<{ uri: string; width: number; height: number; count: number }>;
+  readText(path: string, maxBytes: number): Promise<string>;
+  officeText(path: string): Promise<OfficeText>;
+  findDuplicates(media: boolean): Promise<NativeFile[][]>;
+  addListener(event: 'onScanProgress', cb: (e: { done: number; total: number }) => void): EventSubscription;
 };
 
 export default requireOptionalNativeModule<SwipeWipeMediaModule>('SwipeWipeMedia');

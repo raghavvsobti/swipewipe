@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Menu, NamePrompt, type MenuOption } from '../components/Dialogs';
 import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
@@ -9,16 +9,17 @@ import { PhotoGrid } from '../components/PhotoGrid';
 import { SelectionBar, SelectionHeader, type BarAction } from '../components/SelectionBar';
 import { Chip, GradientButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
+import { describeError, ML, type Item } from '../media';
+import { useMode } from '../mode';
 import {
-  deleteItems,
-  describeError,
-  getAlbumItems,
-  ML,
-  moveToAlbum,
+  albumItems as fetchAlbumItems,
+  deleteMany,
+  listAlbums,
+  moveTo,
   renameAlbum,
   ungroupAlbum,
-  type Item,
-} from '../media';
+  type Album,
+} from '../source';
 import { FAV_LIST, useStore } from '../store';
 import { colors } from '../theme';
 
@@ -40,27 +41,35 @@ export function Library({ onBack }: { onBack: () => void }) {
   const [prompt, setPrompt] = useState<{ title: string; initial: string; onSave: (v: string) => void } | null>(null);
 
   // Phone albums
-  const [albums, setAlbums] = useState<ML.Album[] | null>(null);
-  const [album, setAlbum] = useState<ML.Album | null>(null);
+  const [albums, setAlbums] = useState<Album[] | null>(null);
+  const [album, setAlbum] = useState<Album | null>(null);
+  const mode = useMode();
+  const files = mode === 'files';
+  const word = files ? 'folder' : 'album';
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase();
   const [albumItems, setAlbumItems] = useState<Item[] | null>(null);
 
   const loadAlbums = useCallback(() => {
-    ML.getAlbumsAsync()
+    listAlbums(mode)
       .then((a) => {
         const rank = new Map(store.recentAlbums.map((r, i) => [r, i]));
         setAlbums(
           [...a]
-            .filter((x) => x.assetCount > 0)
-            .sort((x, y) => (rank.get(x.title) ?? 1e6) - (rank.get(y.title) ?? 1e6) || y.assetCount - x.assetCount),
+            .filter((x) => x.count > 0)
+            .sort((x, y) => (rank.get(x.title) ?? 1e6) - (rank.get(y.title) ?? 1e6) || y.count - x.count),
         );
       })
       .catch(() => setAlbums([]));
-  }, [store.recentAlbums]);
+  }, [store.recentAlbums, mode]);
 
-  const loadAlbumItems = useCallback((a: ML.Album) => {
-    setAlbumItems(null);
-    getAlbumItems(a.id).then(setAlbumItems).catch(() => setAlbumItems([]));
-  }, []);
+  const loadAlbumItems = useCallback(
+    (a: Album) => {
+      setAlbumItems(null);
+      fetchAlbumItems(mode, a).then(setAlbumItems).catch(() => setAlbumItems([]));
+    },
+    [mode],
+  );
 
   useEffect(() => {
     if (section === 'albums' && !albums) loadAlbums();
@@ -73,8 +82,11 @@ export function Library({ onBack }: { onBack: () => void }) {
 
   const sortedCats = useMemo(() => {
     const r = store.recentCats;
-    return [...store.categories].sort((a, b) => (r.indexOf(a) + 1 || 1e6) - (r.indexOf(b) + 1 || 1e6));
-  }, [store.categories, store.recentCats]);
+    return [...store.categories]
+      .sort((a, b) => (r.indexOf(a) + 1 || 1e6) - (r.indexOf(b) + 1 || 1e6))
+      .filter((c) => !needle || c.toLowerCase().includes(needle));
+  }, [store.categories, store.recentCats, needle]);
+  const shownAlbums = albums?.filter((a) => !needle || a.title.toLowerCase().includes(needle)) ?? null;
 
   const data: Item[] =
     section === 'albums' ? albumItems ?? [] : tab === FAV ? store.favorites : store.tagged[tab] ?? [];
@@ -94,7 +106,7 @@ export function Library({ onBack }: { onBack: () => void }) {
     setSyncing(true);
     setMsg('');
     try {
-      const moved = toMove.length ? await moveToAlbum(toMove, albumName) : {};
+      const moved = toMove.length ? await moveTo(mode, toMove, albumName) : {};
       if (toMove.length) store.markSynced(tab, albumName, toMove.map((i) => i.id), moved);
       if (elsewhere.length) store.markListDone(tab, elsewhere.map((i) => i.id));
       const skipped = elsewhere.length ? ` ${elsewhere.length} skipped, they already sit in another album.` : '';
@@ -141,23 +153,23 @@ export function Library({ onBack }: { onBack: () => void }) {
     });
 
   // ----- phone album menu -----
-  const albumMenu = (a: ML.Album) =>
+  const albumMenu = (a: Album) =>
     setMenu({
       title: a.title,
       options: [
         {
-          label: 'Rename album',
+          label: `Rename ${word}`,
           icon: 'create-outline',
-          note: 'Moves the files into a folder with the new name. Android asks once.',
+          note: files ? 'Renames the folder on your phone.' : 'Moves the files into a folder with the new name. Android asks once.',
           onPress: () =>
             setPrompt({
-              title: 'Rename album',
+              title: `Rename ${word}`,
               initial: a.title,
               onSave: async (v) => {
                 setPrompt(null);
                 setBusy(true);
                 try {
-                  const moved = await renameAlbum(a.id, v);
+                  const moved = await renameAlbum(mode, a, v);
                   const ids = Object.keys(moved);
                   store.markSynced(null, v, ids, moved);
                   store.renameAlbumRefs(a.title, v);
@@ -174,15 +186,16 @@ export function Library({ onBack }: { onBack: () => void }) {
             }),
         },
         {
-          label: 'Remove album, keep photos',
+          label: files ? 'Remove folder, keep files' : 'Remove album, keep photos',
           icon: 'folder-open-outline',
-          note: 'Photos go back to your Camera folder.',
+          note: files ? 'Files move to Documents.' : 'Photos go back to your Camera folder.',
           onPress: async () => {
             setBusy(true);
             try {
-              const moved = await ungroupAlbum(a.id);
-              store.markSynced(null, 'Camera', Object.keys(moved), moved);
-              setMsg(`"${a.title}" removed. Photos moved to Camera.`);
+              const moved = await ungroupAlbum(mode, a);
+              const home = files ? 'Documents' : 'Camera';
+              store.markSynced(null, home, Object.keys(moved), moved);
+              setMsg(`"${a.title}" removed. Items moved to ${home}.`);
               setAlbum(null);
               setAlbumItems(null);
               loadAlbums();
@@ -194,15 +207,15 @@ export function Library({ onBack }: { onBack: () => void }) {
           },
         },
         {
-          label: 'Delete album and its photos',
+          label: files ? 'Delete folder and its files' : 'Delete album and its photos',
           icon: 'trash-outline',
           color: colors.del,
           note: 'Deletes every photo and video inside. Android asks to confirm.',
           onPress: async () => {
             setBusy(true);
             try {
-              const items = await getAlbumItems(a.id);
-              const ok = await deleteItems(items.map((i) => i.id));
+              const items = await fetchAlbumItems(mode, a);
+              const ok = await deleteMany(mode, items);
               if (ok) {
                 store.onDeleted(items);
                 setMsg(`Deleted "${a.title}" and ${items.length} items.`);
@@ -245,7 +258,7 @@ export function Library({ onBack }: { onBack: () => void }) {
       const name = p.type === 'album' ? p.album.title : p.name;
       setBusy(true);
       try {
-        const moved = await moveToAlbum(items, name, p.type === 'album' ? p.album.id : undefined);
+        const moved = await moveTo(mode, items, name, p.type === 'album' ? p.album.id : undefined);
         store.markSynced(null, name, items.map((i) => i.id), moved);
         setOrganizing(false);
         afterBulk(`${items.length} moved to "${name}"`);
@@ -264,7 +277,7 @@ export function Library({ onBack }: { onBack: () => void }) {
     const items = selItems;
     setBusy(true);
     try {
-      const ok = await deleteItems(items.map((i) => i.id));
+      const ok = await deleteMany(mode, items);
       if (ok) {
         store.onDeleted(items);
         afterBulk(`${items.length} deleted`);
@@ -375,10 +388,28 @@ export function Library({ onBack }: { onBack: () => void }) {
             >
               <Ionicons name={s === 'lists' ? 'pricetags' : 'folder'} size={15} color={section === s ? '#fff' : colors.muted} />
               <Text style={[styles.segText, section === s && { color: '#fff' }]}>
-                {s === 'lists' ? 'Categories' : 'Phone albums'}
+                {s === 'lists' ? 'Categories' : files ? 'Folders' : 'Phone albums'}
               </Text>
             </Pressable>
           ))}
+        </View>
+      )}
+
+      {!selecting && !(section === 'albums' && album) && (
+        <View style={styles.search}>
+          <Ionicons name="search" size={16} color={colors.muted} />
+          <TextInput
+            value={q}
+            onChangeText={setQ}
+            placeholder={section === 'lists' ? 'Search categories' : files ? 'Search folders' : 'Search albums'}
+            placeholderTextColor={colors.muted}
+            style={styles.searchInput}
+          />
+          {!!q && (
+            <Pressable onPress={() => setQ('')} hitSlop={10}>
+              <Ionicons name="close-circle" size={16} color={colors.muted} />
+            </Pressable>
+          )}
         </View>
       )}
 
@@ -484,7 +515,7 @@ export function Library({ onBack }: { onBack: () => void }) {
           <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} />
         ) : (
           <FlatList
-            data={albums}
+            data={shownAlbums ?? []}
             keyExtractor={(a) => a.id}
             ListHeaderComponent={status || undefined}
             contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 24 }}
@@ -540,21 +571,29 @@ export function Library({ onBack }: { onBack: () => void }) {
   );
 }
 
-function AlbumRow({ album, onPress, onMenu }: { album: ML.Album; onPress: () => void; onMenu: () => void }) {
-  const [cover, setCover] = useState<string | null>(null);
+function AlbumRow({ album, onPress, onMenu }: { album: Album; onPress: () => void; onMenu: () => void }) {
+  const mode = useMode();
+  const [cover, setCover] = useState<Item | null>(null);
   useEffect(() => {
+    if (mode === 'files') return;
     ML.getAssetsAsync({ album: album.id, first: 1, mediaType: [ML.MediaType.photo, ML.MediaType.video] })
-      .then((r) => setCover(r.assets[0]?.uri ?? null))
+      .then((r) => setCover(r.assets[0] ? ({ uri: r.assets[0].uri } as Item) : null))
       .catch(() => {});
-  }, [album.id]);
+  }, [album.id, mode]);
   return (
     <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [styles.albumRow, pressed && { opacity: 0.7 }]}>
       <View style={styles.cover}>
-        {cover && <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />}
+        {mode === 'files' ? (
+          <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+            <Ionicons name="folder" size={30} color={colors.accent} />
+          </View>
+        ) : (
+          cover && <Image source={{ uri: cover.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        )}
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.albumTitle} numberOfLines={1}>{album.title}</Text>
-        <Text style={styles.albumCount}>{album.assetCount} items</Text>
+        <Text style={styles.albumCount}>{album.count} items</Text>
       </View>
       <Pressable onPress={onMenu} hitSlop={12} style={styles.back}>
         <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
@@ -569,6 +608,20 @@ const styles = StyleSheet.create({
   back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   title: { color: colors.text, fontSize: 28, fontWeight: '900' },
   sub: { color: colors.muted, fontSize: 13, fontWeight: '600' },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 10,
+    height: 42,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  searchInput: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 0 },
   segment: {
     flexDirection: 'row',
     marginHorizontal: 16,

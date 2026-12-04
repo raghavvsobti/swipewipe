@@ -16,6 +16,7 @@ import { colors, formatBytes, formatDate, formatDuration } from '../theme';
 import type { VideoPlayer } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { Backdrop, CardVideo, FullPhoto } from './Media';
+import { FileCardFace } from './FileView';
 
 export type Dir = 'left' | 'right' | 'up';
 export type CardHandle = { swipe: (dir: Dir) => void };
@@ -153,8 +154,14 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View style={[styles.card, { zIndex: 10 - depth }, cardStyle]}>
-        <Backdrop item={item} />
-        {item.isVideo && isTop && player ? <CardVideo item={item} player={player} /> : <FullPhoto item={item} />}
+        {item.isFile ? (
+          <FileCardFace item={item} />
+        ) : (
+          <>
+            <Backdrop item={item} />
+            {item.isVideo && isTop && player ? <CardVideo item={item} player={player} /> : <FullPhoto item={item} />}
+          </>
+        )}
 
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.keep }, glowKeep]} />
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.del }, glowDel]} />
@@ -205,13 +212,15 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
             <View style={styles.pill}>
               <Text style={styles.pillText}>{formatBytes(size)}</Text>
             </View>
+            {!item.isFile && (
+              <View style={styles.pill}>
+                <Text style={styles.pillText}>
+                  {item.width}×{item.height}
+                </Text>
+              </View>
+            )}
             <View style={styles.pill}>
-              <Text style={styles.pillText}>
-                {item.width}×{item.height}
-              </Text>
-            </View>
-            <View style={styles.pill}>
-              <Text style={styles.pillText}>Tap to expand</Text>
+              <Text style={styles.pillText}>{item.isFile ? 'Tap to read' : 'Tap to expand'}</Text>
             </View>
           </View>
         </View>

@@ -4,30 +4,33 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tap } from '../components/ui';
-import { scanMonths, type MonthStat } from '../media';
+import type { MonthStat } from '../media';
+import { useMode } from '../mode';
+import { scanMonths } from '../source';
 import { useStore } from '../store';
 import { colors, monthLabel } from '../theme';
 
-let cache: MonthStat[] | null = null;
+const cache: Record<string, MonthStat[] | null> = {};
 
 export function Months({ onBack, onPick }: { onBack: () => void; onPick: (key: string) => void }) {
   const insets = useSafeAreaInsets();
   const store = useStore();
-  const [months, setMonths] = useState<MonthStat[] | null>(cache);
+  const mode = useMode();
+  const [months, setMonths] = useState<MonthStat[] | null>(cache[mode] ?? null);
   const [scanned, setScanned] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    scanMonths((n) => alive && setScanned(n))
+    scanMonths(mode, (n) => alive && setScanned(n))
       .then((m) => {
-        cache = m;
+        cache[mode] = m;
         if (alive) setMonths(m);
       })
       .catch(() => alive && setMonths([]));
     return () => {
       alive = false;
     };
-  }, []);
+  }, [mode]);
 
   const trashIds = new Set(store.trash.map((t) => t.id));
   const doneCount = (m: MonthStat) => m.ids.reduce((a, id) => a + (store.kept.has(id) || trashIds.has(id) ? 1 : 0), 0);

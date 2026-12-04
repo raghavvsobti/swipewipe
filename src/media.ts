@@ -18,6 +18,10 @@ export type Item = {
   filename: string;
   size: number;
   albumId?: string;
+  /** Files mode: a document, its id is its path. */
+  isFile?: boolean;
+  kind?: string;
+  mime?: string | null;
 };
 
 export type Filter =
@@ -25,6 +29,8 @@ export type Filter =
   | { kind: 'oldest' }
   | { kind: 'screenshots' }
   | { kind: 'videos' }
+  | { kind: 'largest' }
+  | { kind: 'type'; type: string }
   | { kind: 'month'; key: string };
 
 export function fileSize(uri: string, width: number, height: number, isVideo: boolean): number {
@@ -306,13 +312,19 @@ export function describeError(e: unknown): string {
   return isUserCancel(e) ? 'You tapped Deny, so nothing moved.' : `Move failed: ${errText(e)}`;
 }
 
-function mimeFor(item: Item): string {
+export function mimeFor(item: Item): string {
+  if (item.mime) return item.mime;
   const ext = item.filename.split('.').pop()?.toLowerCase() ?? '';
   const map: Record<string, string> = {
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', gif: 'image/gif',
+    pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', json: 'application/json', md: 'text/markdown',
+    doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    zip: 'application/zip', apk: 'application/vnd.android.package-archive', epub: 'application/epub+zip',
     mp4: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp', mkv: 'video/x-matroska', webm: 'video/webm',
   };
-  return map[ext] ?? (item.isVideo ? 'video/*' : 'image/*');
+  return map[ext] ?? (item.isFile ? '*/*' : item.isVideo ? 'video/*' : 'image/*');
 }
 
 export async function shareItem(item: Item): Promise<void> {
