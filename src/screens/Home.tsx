@@ -1,0 +1,207 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SwipeCard, type CardHandle } from '../components/SwipeCard';
+import { Chip, GradientButton, RoundButton, tap } from '../components/ui';
+import { loadPage, type Filter, type Item } from '../media';
+import { useStore } from '../store';
+import { colors, formatBytes, gradients, monthLabel } from '../theme';
+
+type Props = {
+  filter: Filter;
+  setFilter: (f: Filter) => void;
+  openTrash: () => void;
+  openMonths: () => void;
+};
+
+export function Home({ filter, setFilter, openTrash, openMonths }: Props) {
+  const insets = useSafeAreaInsets();
+  const store = useStore();
+  const [queue, setQueue] = useState<Item[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [entering, setEntering] = useState<{ id: string; dir: 'left' | 'right' } | null>(null);
+  const page = useRef<{ cursor?: string; hasMore: boolean; busy: boolean; gen: number }>({ hasMore: true, busy: false, gen: 0 });
+  const topRef = useRef<CardHandle>(null);
+  const swiping = useRef(false);
+
+  const excluded = useMemo(() => {
+    const s = new Set(store.kept);
+    store.trash.forEach((t) => s.add(t.id));
+    return s;
+  }, [store.kept, store.trash]);
+  const excludedRef = useRef(excluded);
+  excludedRef.current = excluded;
+
+  const visible = useMemo(() => queue.filter((q) => !excluded.has(q.id) || q.id === entering?.id), [queue, excluded, entering]);
+
+  const fetchMore = useCallback(async () => {
+    const p = page.current;
+    if (p.busy || !p.hasMore) return;
+    p.busy = true;
+    const gen = p.gen;
+    try {
+      let added: Item[] = [];
+      // Skip pages where everything is reviewed already.
+      for (let i = 0; i < 20 && added.length < 8 && p.hasMore; i++) {
+        const res = await loadPage(filter, p.cursor);
+        if (gen !== page.current.gen) return;
+        p.cursor = res.cursor;
+        p.hasMore = res.hasMore && !!res.cursor;
+        added = added.concat(res.items.filter((it) => !excludedRef.current.has(it.id)));
+      }
+      setQueue((q) => {
+        const ids = new Set(q.map((x) => x.id));
+        return q.concat(added.filter((a) => !ids.has(a.id)));
+      });
+    } catch {
+      p.hasMore = false;
+    } finally {
+      if (gen === page.current.gen) {
+        p.busy = false;
+        setLoading(false);
+      }
+    }
+  }, [filter]);
+
+  useEffect(() => {
+    if (!store.ready) return;
+    page.current = { hasMore: true, busy: false, gen: page.current.gen + 1, cursor: undefined };
+    setQueue([]);
+    setLoading(true);
+    fetchMore();
+  }, [filter, fetchMore, store.ready]);
+
+  useEffect(() => {
+    if (store.ready && visible.length < 6) fetchMore();
+  }, [visible.length, fetchMore, store.ready]);
+
+  const onSwiped = useCallback(
+    (item: Item, dir: 'left' | 'right') => {
+      swiping.current = false;
+      if (dir === 'left') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+        store.toTrash(item);
+      } else {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        store.keep(item);
+      }
+      setEntering(null);
+      setQueue((q) => q.filter((x) => x.id !== item.id));
+    },
+    [store],
+  );
+
+  const doSwipe = (dir: 'left' | 'right') => {
+    if (swiping.current || !visible.length) return;
+    swiping.current = true;
+    topRef.current?.swipe(dir);
+    setTimeout(() => (swiping.current = false), 600);
+  };
+
+  const doUndo = () => {
+    const last = store.undo();
+    if (!last) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setEntering({ id: last.item.id, dir: last.dir });
+    setQueue((q) => [last.item, ...q.filter((x) => x.id !== last.item.id)]);
+  };
+
+  const filters: { f: Filter; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+    { f: { kind: 'recent' }, label: 'Recent', icon: 'time-outline' },
+    { f: { kind: 'oldest' }, label: 'Oldest', icon: 'hourglass-outline' },
+    { f: { kind: 'screenshots' }, label: 'Screenshots', icon: 'phone-portrait-outline' },
+    { f: { kind: 'videos' }, label: 'Videos', icon: 'videocam-outline' },
+  ];
+
+  const top3 = visible.slice(0, 3);
+  const trashBytes = store.trash.reduce((a, t) => a + (t.size || 0), 0);
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.logo}>
+            Swipe<Text style={{ color: colors.del }}>Wipe</Text>
+          </Text>
+          <Text style={styles.sub}>
+            {formatBytes(store.stats.freedBytes)} freed · {store.stats.deletedCount} wiped · {store.stats.keptCount} kept
+          </Text>
+        </View>
+        <RoundButton icon="trash-outline" size={48} color={colors.del} onPress={() => { tap(); openTrash(); }} badge={store.trash.length} />
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flexGrow: 0 }}>
+        {filters.map(({ f, label, icon }) => (
+          <Chip key={label} label={label} icon={icon} active={filter.kind === f.kind} onPress={() => setFilter(f)} />
+        ))}
+        <Chip
+          label={filter.kind === 'month' ? monthLabel(filter.key) : 'By month'}
+          icon="calendar-outline"
+          active={filter.kind === 'month'}
+          onPress={openMonths}
+        />
+      </ScrollView>
+
+      <View style={styles.deck}>
+        {loading && !top3.length ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={colors.accent} size="large" />
+            <Text style={styles.emptySub}>Loading your gallery</Text>
+          </View>
+        ) : !top3.length ? (
+          <View style={styles.center}>
+            <Text style={styles.emptyEmoji}>✨</Text>
+            <Text style={styles.emptyTitle}>All clean here</Text>
+            <Text style={styles.emptySub}>
+              {store.trash.length
+                ? `${store.trash.length} items wait in the trash. Empty it to free ${formatBytes(trashBytes)}.`
+                : 'Pick another filter or month to keep going.'}
+            </Text>
+            {store.trash.length > 0 && (
+              <GradientButton label="Review trash" icon="trash" colorsList={gradients.del} onPress={openTrash} style={{ marginTop: 20 }} />
+            )}
+          </View>
+        ) : (
+          [...top3].reverse().map((item) => {
+            const depth = top3.indexOf(item);
+            return (
+              <SwipeCard
+                key={item.id}
+                item={item}
+                depth={depth}
+                enterFrom={entering?.id === item.id ? entering.dir : null}
+                onSwiped={onSwiped}
+                ref={depth === 0 ? topRef : undefined}
+              />
+            );
+          })
+        )}
+      </View>
+
+      <View style={styles.actions}>
+        <RoundButton icon="arrow-undo" size={50} color={colors.gold} disabled={!store.canUndo} onPress={doUndo} />
+        <RoundButton icon="close" size={76} color={colors.del} disabled={!top3.length} onPress={() => doSwipe('left')} />
+        <RoundButton icon="heart" size={76} color={colors.keep} disabled={!top3.length} onPress={() => doSwipe('right')} />
+        <RoundButton icon="calendar" size={50} color={colors.accent} onPress={() => { tap(); openMonths(); }} />
+      </View>
+      <Text style={styles.hint}>Swipe left to wipe · Swipe right to keep</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20 },
+  logo: { color: colors.text, fontSize: 30, fontWeight: '900', letterSpacing: -1 },
+  sub: { color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 2 },
+  chips: { gap: 8, paddingHorizontal: 20, paddingVertical: 14 },
+  deck: { flex: 1, marginHorizontal: 16, marginBottom: 18 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30 },
+  emptyEmoji: { fontSize: 64 },
+  emptyTitle: { color: colors.text, fontSize: 26, fontWeight: '900', marginTop: 12 },
+  emptySub: { color: colors.muted, fontSize: 15, textAlign: 'center', marginTop: 8, lineHeight: 22 },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20 },
+  hint: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: 12, fontWeight: '600' },
+});

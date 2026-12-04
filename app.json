@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "SwipeWipe",
+    "slug": "swipewipe",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#07070D",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.raghavvsobti.swipewipe"
+    },
+    "android": {
+      "package": "com.raghavvsobti.swipewipe",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#7B61FF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-image",
+      "expo-font",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "SwipeWipe needs your photos so you can review and clean them.",
+          "savePhotosPermission": "SwipeWipe needs access to manage your photos.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": ["photo", "video"]
+        }
+      ]
+    ]
+  }
+}
