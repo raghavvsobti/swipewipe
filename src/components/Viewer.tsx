@@ -6,19 +6,25 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openInGallery, shareItem, type Item } from '../media';
 import { colors, formatBytes, formatDate } from '../theme';
-import { ViewerVideo } from './Media';
+import { useSharedVideo, ViewerVideo } from './Media';
 import { Zoomable } from './Zoomable';
+
+export type ViewerAction = {
+  label: string | ((item: Item) => string);
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  onPress: (item: Item) => void;
+};
 
 type Props = {
   items: Item[];
   index: number | null;
   onClose: (lastIndex: number) => void;
-  actionLabel?: string;
-  onAction?: (item: Item) => void;
+  actions?: ViewerAction[];
 };
 
 /** Full-screen gallery viewer: swipe or tap arrows to move, pinch or double-tap to zoom. */
-export function Viewer({ items, index, onClose, actionLabel, onAction }: Props) {
+export function Viewer({ items, index, onClose, actions }: Props) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [cur, setCur] = useState(index ?? 0);
@@ -48,6 +54,7 @@ export function Viewer({ items, index, onClose, actionLabel, onAction }: Props) 
 
   const item = items[cur];
   const close = () => onClose(cur);
+  const player = useSharedVideo(item, false, visible);
 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={close} statusBarTranslucent>
@@ -66,12 +73,13 @@ export function Viewer({ items, index, onClose, actionLabel, onAction }: Props) 
             windowSize={3}
             initialNumToRender={1}
             maxToRenderPerBatch={2}
+            extraData={cur}
             onMomentumScrollEnd={(e) => setCur(Math.round(e.nativeEvent.contentOffset.x / width))}
             renderItem={({ item: it, index: i }) => (
               <View style={{ width, height }}>
                 {it.isVideo ? (
                   i === cur ? (
-                    <ViewerVideo item={it} />
+                    <ViewerVideo item={it} player={player} />
                   ) : (
                     <Image source={{ uri: it.uri }} style={StyleSheet.absoluteFill} contentFit="contain" />
                   )
@@ -131,11 +139,15 @@ export function Viewer({ items, index, onClose, actionLabel, onAction }: Props) 
                 </Pressable>
               </View>
             )}
-            {actionLabel && onAction && (
-              <Pressable onPress={() => onAction(item)} style={styles.action}>
-                <Ionicons name="remove-circle-outline" size={18} color={colors.del} />
-                <Text style={styles.actionText}>{actionLabel}</Text>
-              </Pressable>
+            {!!actions?.length && (
+              <View style={styles.actionRow}>
+                {actions.map((a, i) => (
+                  <Pressable key={i} onPress={() => a.onPress(item)} style={[styles.action, { borderColor: a.color }]}>
+                    <Ionicons name={a.icon} size={18} color={a.color} />
+                    <Text style={styles.actionText}>{typeof a.label === 'function' ? a.label(item) : a.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
             )}
             {!item.isVideo && <Text style={styles.hint}>Pinch or double-tap to zoom · tap to hide</Text>}
           </View>
@@ -196,6 +208,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: 999,
   },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, paddingHorizontal: 16 },
   actionText: { color: colors.text, fontWeight: '800', fontSize: 14 },
   hint: { color: 'rgba(255,255,255,0.55)', fontSize: 11 },
 });

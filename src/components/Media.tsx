@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Item } from '../media';
@@ -27,21 +27,48 @@ export function FullPhoto({ item }: { item: Item }) {
   );
 }
 
-/** Autoplaying, muted, looping video for the top card. */
-export function CardVideo({ item }: { item: Item }) {
-  const player = useVideoPlayer({ uri: item.uri }, (p) => {
+/**
+ * One long-lived player per screen. Switching cards swaps the source
+ * instead of creating and releasing a player each time, which is what
+ * crashed when several videos came in a row.
+ */
+export function useSharedVideo(item: Item | null | undefined, muted: boolean, active: boolean): VideoPlayer {
+  const player = useVideoPlayer(null, (p) => {
     p.loop = true;
-    p.muted = true;
-    p.play();
+    p.muted = muted;
   });
-  useEffect(() => () => {
+  const uri = item?.isVideo ? item.uri : null;
+  useEffect(() => {
+    let cancelled = false;
     try {
-      player.pause();
-    } catch {}
-  }, [player]);
+      if (!uri || !active) {
+        player.pause();
+        return;
+      }
+      player.muted = muted;
+      player
+        .replaceAsync({ uri })
+        .then(() => {
+          if (!cancelled) player.play();
+        })
+        .catch(() => {});
+    } catch {
+      // player released during unmount
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [uri, active, muted, player]);
+  return player;
+}
+
+/** Muted looping video for the top card, drawn over its own thumbnail. */
+export function CardVideo({ item, player }: { item: Item; player: VideoPlayer }) {
   return (
     <>
+      <FullPhoto item={item} />
       <VideoView
+        key={item.id}
         player={player}
         style={StyleSheet.absoluteFill}
         contentFit="contain"
@@ -57,27 +84,26 @@ export function CardVideo({ item }: { item: Item }) {
 }
 
 /** Full-screen video with sound and native controls. */
-export function ViewerVideo({ item }: { item: Item }) {
-  const player = useVideoPlayer({ uri: item.uri }, (p) => {
-    p.loop = true;
-    p.muted = false;
-    p.play();
-  });
+export function ViewerVideo({ item, player }: { item: Item; player: VideoPlayer }) {
   return (
-    <VideoView
-      player={player}
-      style={StyleSheet.absoluteFill}
-      contentFit="contain"
-      nativeControls
-      surfaceType="textureView"
-    />
+    <>
+      <FullPhoto item={item} />
+      <VideoView
+        key={item.id}
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="contain"
+        nativeControls
+        surfaceType="textureView"
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   soundHint: {
     position: 'absolute',
-    top: 60,
+    bottom: 112,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',

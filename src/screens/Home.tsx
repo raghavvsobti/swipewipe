@@ -7,7 +7,8 @@ import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
 import { SwipeCard, type CardHandle, type Dir } from '../components/SwipeCard';
 import { Chip, GradientButton, RoundButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
-import { loadPage, moveToAlbum, openInGallery, shareItem, type Filter, type Item } from '../media';
+import { useSharedVideo } from '../components/Media';
+import { describeError, getAlbumTitles, loadPage, moveToAlbum, openInGallery, shareItem, type Filter, type Item } from '../media';
 import { FAV_LIST, useStore, type Action } from '../store';
 import { colors, formatBytes, gradients, monthLabel } from '../theme';
 
@@ -35,7 +36,12 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
   const page = useRef<{ cursor?: string; hasMore: boolean; busy: boolean; gen: number }>({ hasMore: true, busy: false, gen: 0 });
   const topRef = useRef<CardHandle>(null);
   const swiping = useRef(false);
-  const pending = useRef<{ action: Action; cat?: string } | null>(null);
+  const pending = useRef<{ action: Action; cats?: string[] } | null>(null);
+  const [titles, setTitles] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    getAlbumTitles().then(setTitles);
+  }, []);
 
   const excluded = useMemo(() => {
     const s = new Set(store.kept);
@@ -110,17 +116,20 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
       if (action === 'trash') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
       else if (action === 'fav') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      store.apply(item, action, p?.cat);
-      // Categories with "auto album" on also move the photo into the gallery album.
-      const list = action === 'fav' ? FAV_LIST : action === 'tag' ? p?.cat : undefined;
-      if (list && store.autoAlbum[list]) {
+      store.apply(item, action, p?.cats);
+      // A list with "auto album" on also moves the photo into its gallery album.
+      // A photo sits in one gallery album only, so the first such list wins.
+      const lists = action === 'fav' ? [FAV_LIST] : action === 'tag' ? p?.cats ?? [] : [];
+      const list = lists.find((l) => store.autoAlbum[l]);
+      if (list && !store.movedTo[item.id]) {
         const albumName = list === FAV_LIST ? 'Favorites' : list;
         moveToAlbum([item], albumName)
-          .then((uris) => {
-            store.markSynced(list, [item.id], uris);
+          .then((moved) => {
+            store.markSynced(list, albumName, [item.id], moved);
             setToast(`Also in gallery album "${albumName}"`);
+            getAlbumTitles(true).then(setTitles);
           })
-          .catch(() => setToast('Gallery move cancelled'));
+          .catch((e) => setToast(describeError(e)));
       }
       setEntering(null);
       setQueue((q) => q.filter((x) => x.id !== item.id));
@@ -128,7 +137,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
     [store],
   );
 
-  const doSwipe = (dir: Dir, action?: { action: Action; cat?: string }) => {
+  const doSwipe = (dir: Dir, action?: { action: Action; cats?: string[] }) => {
     if (swiping.current || !visible.length) return;
     swiping.current = true;
     pending.current = action ?? null;
@@ -163,24 +172,26 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
       doSwipe('up');
       return;
     }
-    if (p.type === 'tag') {
+    if (p.type === 'tags') {
       setOrganizing(false);
-      setToast(`Added to ${p.cat}`);
-      doSwipe('right', { action: 'tag', cat: p.cat });
+      setToast(`Saved to ${p.cats.join(', ')}`);
+      doSwipe('right', { action: 'tag', cats: p.cats });
       return;
     }
     setMoving(true);
     try {
       const name = p.type === 'album' ? p.album.title : p.name;
-      await moveToAlbum([item], name, p.type === 'album' ? p.album.id : undefined);
+      const moved = await moveToAlbum([item], name, p.type === 'album' ? p.album.id : undefined);
+      store.markSynced(null, name, [item.id], moved);
+      getAlbumTitles(true).then(setTitles);
       setMoving(false);
       setOrganizing(false);
       setToast(`Moved to ${name}`);
       doSwipe('right', { action: 'album' });
-    } catch {
+    } catch (e) {
       setMoving(false);
       setOrganizing(false);
-      setToast('Move cancelled');
+      setToast(describeError(e));
     }
   };
 
@@ -192,13 +203,13 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
   ];
 
   const top3 = visible.slice(offset, offset + 3);
+  const deckPlayer = useSharedVideo(top3[0], true, viewIndex === null && !organizing);
   const canPrev = offset > 0;
   const canNext = offset < visible.length - 1;
   const goPrev = () => {
     if (!canPrev || swiping.current) return;
     tap();
-    const prevItem = visible[offset - 1];
-    setEntering({ id: prevItem.id, dir: 'left' });
+    setEntering(null);
     setOffset(offset - 1);
   };
   const goNext = () => {
@@ -268,6 +279,10 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
                 enterFrom={entering?.id === item.id ? entering.dir : null}
                 onSwiped={onSwiped}
                 onOpen={(it) => setViewIndex(Math.max(0, visible.indexOf(it)))}
+                player={depth === 0 ? deckPlayer : undefined}
+                albumName={item.albumId ? titles[item.albumId] : undefined}
+                cats={store.catsOf(item.id)}
+                fav={store.isFav(item.id)}
                 ref={depth === 0 ? topRef : undefined}
               />
             );
@@ -317,7 +332,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary }: 
           }
         }}
       />
-      <OrganizeSheet visible={organizing} busy={moving} onClose={() => !moving && setOrganizing(false)} onPick={onOrganize} />
+      <OrganizeSheet item={top3[0]} visible={organizing} busy={moving} onClose={() => !moving && setOrganizing(false)} onPick={onOrganize} />
     </View>
   );
 }

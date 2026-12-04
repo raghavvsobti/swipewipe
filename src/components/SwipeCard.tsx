@@ -13,6 +13,8 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { fileSize, type Item } from '../media';
 import { colors, formatBytes, formatDate, formatDuration } from '../theme';
+import type { VideoPlayer } from 'expo-video';
+import { Ionicons } from '@expo/vector-icons';
 import { Backdrop, CardVideo, FullPhoto } from './Media';
 
 export type Dir = 'left' | 'right' | 'up';
@@ -25,9 +27,13 @@ type Props = {
   onSwiped: (item: Item, dir: Dir) => void;
   onOpen: (item: Item) => void;
   ref?: React.Ref<CardHandle>;
+  player?: VideoPlayer;
+  albumName?: string;
+  cats?: string[];
+  fav?: boolean;
 };
 
-export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref }: Props) {
+export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, player, albumName, cats, fav }: Props) {
   const { width, height } = useWindowDimensions();
   const threshold = width * 0.28;
   const upThreshold = height * 0.16;
@@ -148,7 +154,7 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref }: Pro
     <GestureDetector gesture={gesture}>
       <Animated.View style={[styles.card, { zIndex: 10 - depth }, cardStyle]}>
         <Backdrop item={item} />
-        {item.isVideo && isTop ? <CardVideo item={item} /> : <FullPhoto item={item} />}
+        {item.isVideo && isTop && player ? <CardVideo item={item} player={player} /> : <FullPhoto item={item} />}
 
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.keep }, glowKeep]} />
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.del }, glowDel]} />
@@ -169,6 +175,27 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref }: Pro
         {item.isVideo && (
           <View style={styles.videoBadge} pointerEvents="none">
             <Text style={styles.videoText}>▶ {formatDuration(item.duration)}</Text>
+          </View>
+        )}
+
+        {(albumName || fav || !!cats?.length) && (
+          <View style={styles.tags} pointerEvents="none">
+            {albumName && (
+              <View style={styles.tag}>
+                <Ionicons name="folder" size={12} color={colors.keep} />
+                <Text style={styles.tagText} numberOfLines={1}>{albumName}</Text>
+              </View>
+            )}
+            {fav && (
+              <View style={styles.tag}>
+                <Ionicons name="star" size={12} color={colors.gold} />
+              </View>
+            )}
+            {cats?.map((c) => (
+              <View key={c} style={[styles.tag, { borderColor: colors.accent }]}>
+                <Text style={styles.tagText} numberOfLines={1}>{c}</Text>
+              </View>
+            ))}
           </View>
         )}
 
@@ -223,7 +250,7 @@ const styles = StyleSheet.create({
   stampText: { fontSize: 34, fontWeight: '900', letterSpacing: 3 },
   videoBadge: {
     position: 'absolute',
-    top: 18,
+    top: 92,
     alignSelf: 'center',
     backgroundColor: 'rgba(0,0,0,0.55)',
     paddingHorizontal: 12,
@@ -232,6 +259,20 @@ const styles = StyleSheet.create({
   },
   videoText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   meta: { position: 'absolute', left: 20, right: 20, bottom: 18 },
+  tags: { position: 'absolute', top: 14, left: 14, right: 14, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: 180,
+    backgroundColor: 'rgba(7,7,13,0.7)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  tagText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   date: { color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
   row: { flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' },
   pill: { backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },

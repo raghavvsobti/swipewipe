@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -13,7 +13,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ML } from '../media';
+import { ML, type Item } from '../media';
 import { useStore } from '../store';
 import { colors } from '../theme';
 import { tap } from './ui';
@@ -22,17 +22,24 @@ export type OrganizePick =
   | { type: 'fav' }
   | { type: 'share' }
   | { type: 'gallery' }
-  | { type: 'tag'; cat: string }
+  | { type: 'tags'; cats: string[] }
   | { type: 'album'; album: ML.Album }
   | { type: 'newAlbum'; name: string };
 
-type Props = { visible: boolean; onClose: () => void; onPick: (p: OrganizePick) => void; busy?: boolean };
+type Props = { visible: boolean; item?: Item; onClose: () => void; onPick: (p: OrganizePick) => void; busy?: boolean };
 
-export function OrganizeSheet({ visible, onClose, onPick, busy }: Props) {
+/** Sort names so recently used ones come first, the rest keep their order. */
+function recentFirst<T>(list: T[], name: (x: T) => string, recent: string[]): T[] {
+  const rank = new Map(recent.map((r, i) => [r, i]));
+  return [...list].sort((a, b) => (rank.get(name(a)) ?? 1e6) - (rank.get(name(b)) ?? 1e6));
+}
+
+export function OrganizeSheet({ visible, item, onClose, onPick, busy }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const store = useStore();
   const [albums, setAlbums] = useState<ML.Album[] | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
   const [newCat, setNewCat] = useState('');
   const [newAlbum, setNewAlbum] = useState('');
   const [catInput, setCatInput] = useState(false);
@@ -42,14 +49,29 @@ export function OrganizeSheet({ visible, onClose, onPick, busy }: Props) {
     if (!visible) return;
     setCatInput(false);
     setAlbumInput(false);
+    setPicked(item ? store.catsOf(item.id) : []);
     ML.getAlbumsAsync()
       .then((a) => setAlbums([...a].sort((x, y) => y.assetCount - x.assetCount)))
       .catch(() => setAlbums([]));
+    // Only reset when the sheet opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
+
+  const cats = useMemo(() => recentFirst(store.categories, (c) => c, store.recentCats), [store.categories, store.recentCats]);
+  const sortedAlbums = useMemo(
+    () => (albums ? recentFirst(albums, (a) => a.title, store.recentAlbums) : null),
+    [albums, store.recentAlbums],
+  );
+  const currentAlbum = item?.albumId ? albums?.find((a) => a.id === item.albumId)?.title : undefined;
 
   const pick = (p: OrganizePick) => {
     tap();
     onPick(p);
+  };
+
+  const toggle = (c: string) => {
+    tap();
+    setPicked((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));
   };
 
   return (
@@ -58,115 +80,141 @@ export function OrganizeSheet({ visible, onClose, onPick, busy }: Props) {
       <KeyboardAvoidingView behavior="padding" style={styles.wrap} pointerEvents="box-none">
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
           <View style={styles.grabber} />
-          <ScrollView style={{ maxHeight: height * 0.78 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>Organize</Text>
-          <Text style={styles.sub}>Pick where this one goes. It counts as kept.</Text>
+          <ScrollView style={{ maxHeight: height * 0.8 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <Text style={styles.title}>Organize</Text>
+            <Text style={styles.sub}>
+              {currentAlbum ? `Now in gallery album "${currentAlbum}". ` : ''}It counts as kept.
+            </Text>
 
-          <Pressable onPress={() => pick({ type: 'fav' })} style={styles.favRow}>
-            <Ionicons name="star" size={20} color={colors.gold} />
-            <Text style={styles.favText}>Add to Favorites</Text>
-            <Text style={styles.favHint}>or swipe up</Text>
-          </Pressable>
-
-          <Pressable onPress={() => pick({ type: 'share' })} style={[styles.favRow, styles.shareRow]}>
-            <Ionicons name="share-social" size={20} color={colors.keep2} />
-            <Text style={styles.favText}>Share</Text>
-            <Text style={styles.favHint}>WhatsApp, Instagram, anywhere</Text>
-          </Pressable>
-
-          <Pressable onPress={() => pick({ type: 'gallery' })} style={[styles.favRow, styles.galleryRow]}>
-            <Ionicons name="open-outline" size={20} color={colors.keep} />
-            <Text style={styles.favText}>Open in gallery</Text>
-            <Text style={styles.favHint}>edit, set as wallpaper</Text>
-          </Pressable>
-
-          <Text style={styles.section}>CATEGORY</Text>
-          <View style={styles.wrapRow}>
-            {store.categories.map((c) => (
-              <Pressable key={c} onPress={() => pick({ type: 'tag', cat: c })} style={styles.chip}>
-                {store.autoAlbum[c] && <Ionicons name="images" size={13} color={colors.accent} />}
-                <Text style={styles.chipText}>{c}</Text>
-                {!!store.tagged[c]?.length && <Text style={styles.chipCount}>{store.tagged[c].length}</Text>}
+            <View style={styles.quickRow}>
+              <Pressable onPress={() => pick({ type: 'fav' })} style={[styles.quick, { borderColor: 'rgba(255,209,102,0.5)' }]}>
+                <Ionicons name="star" size={20} color={colors.gold} />
+                <Text style={styles.quickText}>Favorite</Text>
               </Pressable>
-            ))}
-            {!catInput && (
-              <Pressable onPress={() => setCatInput(true)} style={[styles.chip, styles.chipNew]}>
-                <Ionicons name="add" size={16} color={colors.accent} />
-                <Text style={[styles.chipText, { color: colors.accent }]}>New</Text>
+              <Pressable onPress={() => pick({ type: 'share' })} style={[styles.quick, { borderColor: 'rgba(0,217,245,0.5)' }]}>
+                <Ionicons name="share-social" size={20} color={colors.keep2} />
+                <Text style={styles.quickText}>Share</Text>
               </Pressable>
-            )}
-          </View>
-          {catInput && (
-            <View style={styles.inputRow}>
-              <TextInput
-                autoFocus
-                value={newCat}
-                onChangeText={setNewCat}
-                placeholder="Category name"
-                placeholderTextColor={colors.muted}
-                style={styles.input}
-                maxLength={24}
-              />
-              <Pressable
-                style={styles.inputBtn}
-                onPress={() => {
-                  const n = newCat.trim();
-                  if (!n) return;
-                  store.addCategory(n);
-                  setNewCat('');
-                  pick({ type: 'tag', cat: n });
-                }}
-              >
-                <Ionicons name="checkmark" size={20} color="#fff" />
+              <Pressable onPress={() => pick({ type: 'gallery' })} style={[styles.quick, { borderColor: 'rgba(0,245,160,0.5)' }]}>
+                <Ionicons name="open-outline" size={20} color={colors.keep} />
+                <Text style={styles.quickText}>Gallery</Text>
               </Pressable>
             </View>
-          )}
 
-          <Text style={styles.section}>MOVE TO PHONE ALBUM</Text>
-          {albums === null || busy ? (
-            <ActivityIndicator color={colors.accent} style={{ marginVertical: 12 }} />
-          ) : (
+            <Text style={styles.section}>CATEGORIES · PICK ONE OR MORE</Text>
             <View style={styles.wrapRow}>
-              {!albumInput && (
-                <Pressable onPress={() => setAlbumInput(true)} style={[styles.chip, styles.chipNew]}>
+              {cats.map((c) => {
+                const on = picked.includes(c);
+                return (
+                  <Pressable key={c} onPress={() => toggle(c)} style={[styles.chip, on && styles.chipOn]}>
+                    {on ? (
+                      <Ionicons name="checkmark-circle" size={15} color="#fff" />
+                    ) : (
+                      store.autoAlbum[c] && <Ionicons name="images" size={13} color={colors.accent} />
+                    )}
+                    <Text style={[styles.chipText, on && { color: '#fff' }]}>{c}</Text>
+                    {!!store.tagged[c]?.length && <Text style={[styles.chipCount, on && { color: '#fff' }]}>{store.tagged[c].length}</Text>}
+                  </Pressable>
+                );
+              })}
+              {!catInput && (
+                <Pressable onPress={() => setCatInput(true)} style={[styles.chip, styles.chipNew]}>
                   <Ionicons name="add" size={16} color={colors.accent} />
-                  <Text style={[styles.chipText, { color: colors.accent }]}>New album</Text>
+                  <Text style={[styles.chipText, { color: colors.accent }]}>New</Text>
                 </Pressable>
               )}
-              {albums.map((a) => (
-                <Pressable key={a.id} onPress={() => pick({ type: 'album', album: a })} style={styles.chip}>
-                  <Ionicons name="folder-outline" size={14} color={colors.muted} />
-                  <Text style={styles.chipText}>{a.title}</Text>
-                  <Text style={styles.chipCount}>{a.assetCount}</Text>
+            </View>
+            {catInput && (
+              <View style={styles.inputRow}>
+                <TextInput
+                  autoFocus
+                  value={newCat}
+                  onChangeText={setNewCat}
+                  placeholder="Category name"
+                  placeholderTextColor={colors.muted}
+                  style={styles.input}
+                  maxLength={24}
+                />
+                <Pressable
+                  style={styles.inputBtn}
+                  onPress={() => {
+                    const n = newCat.trim();
+                    if (!n) return;
+                    store.addCategory(n);
+                    setNewCat('');
+                    setCatInput(false);
+                    setPicked((p) => (p.includes(n) ? p : [...p, n]));
+                  }}
+                >
+                  <Ionicons name="checkmark" size={20} color="#fff" />
                 </Pressable>
-              ))}
-            </View>
-          )}
-          {albumInput && (
-            <View style={styles.inputRow}>
-              <TextInput
-                autoFocus
-                value={newAlbum}
-                onChangeText={setNewAlbum}
-                placeholder="Album name"
-                placeholderTextColor={colors.muted}
-                style={styles.input}
-                maxLength={40}
-              />
-              <Pressable
-                style={styles.inputBtn}
-                onPress={() => {
-                  const n = newAlbum.trim();
-                  if (!n) return;
-                  setNewAlbum('');
-                  pick({ type: 'newAlbum', name: n });
-                }}
-              >
-                <Ionicons name="checkmark" size={20} color="#fff" />
-              </Pressable>
-            </View>
-          )}
-          <Text style={styles.note}>Moving to an album changes the file on your phone. Android asks you to confirm.</Text>
+              </View>
+            )}
+            <Pressable
+              disabled={!picked.length}
+              onPress={() => pick({ type: 'tags', cats: picked })}
+              style={[styles.done, !picked.length && { opacity: 0.4 }]}
+            >
+              <Text style={styles.doneText}>
+                {picked.length ? `Save to ${picked.length} ${picked.length === 1 ? 'category' : 'categories'}` : 'Pick a category'}
+              </Text>
+            </Pressable>
+
+            <Text style={styles.section}>MOVE TO PHONE ALBUM</Text>
+            {sortedAlbums === null || busy ? (
+              <ActivityIndicator color={colors.accent} style={{ marginVertical: 12 }} />
+            ) : (
+              <View style={styles.wrapRow}>
+                {!albumInput && (
+                  <Pressable onPress={() => setAlbumInput(true)} style={[styles.chip, styles.chipNew]}>
+                    <Ionicons name="add" size={16} color={colors.accent} />
+                    <Text style={[styles.chipText, { color: colors.accent }]}>New album</Text>
+                  </Pressable>
+                )}
+                {sortedAlbums.map((a) => {
+                  const here = a.id === item?.albumId;
+                  return (
+                    <Pressable
+                      key={a.id}
+                      disabled={here}
+                      onPress={() => pick({ type: 'album', album: a })}
+                      style={[styles.chip, here && styles.chipHere]}
+                    >
+                      <Ionicons name={here ? 'location' : 'folder-outline'} size={14} color={here ? colors.keep : colors.muted} />
+                      <Text style={styles.chipText}>{a.title}</Text>
+                      <Text style={styles.chipCount}>{a.assetCount}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            {albumInput && (
+              <View style={styles.inputRow}>
+                <TextInput
+                  autoFocus
+                  value={newAlbum}
+                  onChangeText={setNewAlbum}
+                  placeholder="Album name"
+                  placeholderTextColor={colors.muted}
+                  style={styles.input}
+                  maxLength={40}
+                />
+                <Pressable
+                  style={styles.inputBtn}
+                  onPress={() => {
+                    const n = newAlbum.trim();
+                    if (!n) return;
+                    setNewAlbum('');
+                    pick({ type: 'newAlbum', name: n });
+                  }}
+                >
+                  <Ionicons name="checkmark" size={20} color="#fff" />
+                </Pressable>
+              </View>
+            )}
+            <Text style={styles.note}>
+              Categories live in SwipeWipe, one photo fits many. A phone album moves the file itself, so a photo sits in one album and never gets copied.
+            </Text>
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -189,37 +237,37 @@ const styles = StyleSheet.create({
   grabber: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.border, alignSelf: 'center', marginBottom: 14 },
   title: { color: colors.text, fontSize: 24, fontWeight: '900' },
   sub: { color: colors.muted, fontSize: 13, marginTop: 4 },
-  favRow: {
-    flexDirection: 'row',
+  quickRow: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  quick: {
+    flex: 1,
     alignItems: 'center',
-    gap: 10,
-    marginTop: 16,
-    padding: 14,
+    gap: 6,
+    paddingVertical: 12,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,209,102,0.1)',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,209,102,0.4)',
   },
-  galleryRow: { marginTop: 10, backgroundColor: 'rgba(0,245,160,0.08)', borderColor: 'rgba(0,245,160,0.4)' },
-  shareRow: { marginTop: 10, backgroundColor: 'rgba(0,217,245,0.08)', borderColor: 'rgba(0,217,245,0.4)' },
-  favText: { color: colors.text, fontWeight: '800', fontSize: 15, flex: 1 },
-  favHint: { color: colors.muted, fontSize: 12 },
+  quickText: { color: colors.text, fontWeight: '800', fontSize: 13 },
   section: { color: colors.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1.2, marginTop: 20, marginBottom: 10 },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 38,
+    minHeight: 38,
     paddingHorizontal: 14,
     borderRadius: 999,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipHere: { borderColor: colors.keep },
   chipNew: { borderStyle: 'dashed', borderColor: colors.accent },
   chipText: { color: colors.text, fontWeight: '700', fontSize: 14 },
   chipCount: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  done: { marginTop: 12, height: 46, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  doneText: { color: '#fff', fontWeight: '800', fontSize: 15 },
   inputRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   input: {
     flex: 1,
@@ -233,5 +281,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   inputBtn: { width: 46, height: 46, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  note: { color: colors.muted, fontSize: 11, marginTop: 14, lineHeight: 16 },
+  note: { color: colors.muted, fontSize: 11, marginTop: 14, lineHeight: 16, marginBottom: 6 },
 });

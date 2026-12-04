@@ -23,6 +23,10 @@ Clean your phone gallery with Tinder-style swipes. Left to wipe, right to keep.
 - Storage freed counter and a confetti finish
 - No login. Nothing leaves your phone.
 
+## Where data lives
+
+All lists (kept, trash, favorites, categories) sit in AsyncStorage on the phone as one JSON record of ids and paths. No photo gets copied. A phone album move changes the file's folder in place (DCIM/<album>), through the local native module in `modules/swipewipe-media`.
+
 ## Stack
 
 Expo SDK 58, React Native 0.88, Reanimated 4, Gesture Handler 3, expo-media-library.

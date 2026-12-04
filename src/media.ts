@@ -4,6 +4,7 @@ import { File } from 'expo-file-system';
 import * as FSLegacy from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as IntentLauncher from 'expo-intent-launcher';
+import SwipeWipeMedia from '../modules/swipewipe-media';
 import { monthKey } from './theme';
 
 export type Item = {
@@ -16,6 +17,7 @@ export type Item = {
   duration: number;
   filename: string;
   size: number;
+  albumId?: string;
 };
 
 export type Filter =
@@ -49,6 +51,7 @@ export function toItem(a: ML.Asset): Item {
     duration: a.duration,
     filename: a.filename,
     size: 0,
+    albumId: a.albumId,
   };
 }
 
@@ -139,33 +142,127 @@ export async function deleteItems(ids: string[]): Promise<boolean> {
   }
 }
 
-async function toNextAssets(items: Item[]): Promise<NAsset[]> {
-  const uris = await Promise.all(items.map((i) => ML.getAssetContentUriAsync(i.id)));
-  return uris.map((u) => new NAsset(u));
+let albumTitles: Record<string, string> | null = null;
+
+/** Map of gallery album id to its name, cached until the next move. */
+export async function getAlbumTitles(force = false): Promise<Record<string, string>> {
+  if (albumTitles && !force) return albumTitles;
+  try {
+    const list = await ML.getAlbumsAsync();
+    albumTitles = Object.fromEntries(list.map((a) => [a.id, a.title]));
+  } catch {
+    albumTitles = albumTitles ?? {};
+  }
+  return albumTitles;
 }
 
-/**
- * Moves items into a real gallery album (one Android confirm for the batch).
- * Returns the new file uri for each id, since moved files get a new path.
- */
-export async function moveToAlbum(items: Item[], albumName: string, albumId?: string): Promise<Record<string, string>> {
-  if (!items.length) return {};
-  const assets = await toNextAssets(items);
-  const album = albumId ? new NAlbum(albumId) : await NAlbum.get(albumName);
-  if (album) await album.add(assets);
-  else await NAlbum.create(albumName, assets, true);
-  const out: Record<string, string> = {};
+export type Moved = Record<string, { id: string; uri: string; albumId?: string }>;
+
+function errText(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  return m || 'Unknown error';
+}
+
+export function isUserCancel(e: unknown): boolean {
+  return /did not grant|denied|cancel/i.test(errText(e));
+}
+
+async function refresh(items: Item[]): Promise<Moved> {
+  const out: Moved = {};
   await Promise.all(
     items.map(async (i) => {
       try {
         const info = await ML.getAssetInfoAsync(i.id);
-        if (info?.uri) out[i.id] = info.uri;
+        if (info?.uri) out[i.id] = { id: i.id, uri: info.uri, albumId: info.albumId };
       } catch {
-        // asset gone or unreadable, keep old uri
+        // asset gone or unreadable
       }
     }),
   );
   return out;
+}
+
+/** Modern path: MediaStore relative-path update. Keeps ids, one Android confirm. */
+async function moveModern(items: Item[], albumName: string, albumId?: string): Promise<Moved> {
+  const uris = await Promise.all(items.map((i) => ML.getAssetContentUriAsync(i.id)));
+  const assets = uris.map((u) => new NAsset(u));
+  const album = albumId ? new NAlbum(albumId) : await NAlbum.get(albumName);
+  if (album) await album.add(assets);
+  else await NAlbum.create(albumName, assets, true);
+  return refresh(items);
+}
+
+/** Fallback path: older API. Files get new ids, so match them back by file name. */
+async function moveLegacy(items: Item[], albumName: string): Promise<Moved> {
+  let album = await ML.getAlbumAsync(albumName);
+  let rest = items;
+  if (!album) {
+    album = await ML.createAlbumAsync(albumName, items[0].id, false);
+    rest = items.slice(1);
+  }
+  if (rest.length) {
+    const ok = await ML.addAssetsToAlbumAsync(rest.map((i) => i.id), album, false);
+    if (!ok) throw new Error('Move cancelled');
+  }
+  const res = await ML.getAssetsAsync({
+    album,
+    first: 5000,
+    mediaType: [ML.MediaType.photo, ML.MediaType.video],
+  });
+  const byName = new Map(res.assets.map((a) => [a.filename, a]));
+  const out: Moved = {};
+  for (const i of items) {
+    const a = byName.get(i.filename);
+    if (a) out[i.id] = { id: a.id, uri: a.uri, albumId: a.albumId };
+  }
+  return out;
+}
+
+/** Relative folder of an existing album, read from one of its files. */
+async function albumFolder(albumId: string): Promise<string | null> {
+  try {
+    const res = await ML.getAssetsAsync({ album: albumId, first: 1, mediaType: [ML.MediaType.photo, ML.MediaType.video] });
+    const uri = res.assets[0]?.uri;
+    if (!uri) return null;
+    const path = decodeURIComponent(uri.replace(/^file:\/\//, ''));
+    const m = path.match(/^\/storage\/emulated\/\d+\/(.+)\/[^/]+$/);
+    return m ? `${m[1]}/` : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Moves items into a real gallery album. The file moves, so no duplicate is made.
+ * Returns the new id, uri and album for each old id.
+ */
+export async function moveToAlbum(items: Item[], albumName: string, albumId?: string): Promise<Moved> {
+  if (!items.length) return {};
+  let out: Moved;
+  if (SwipeWipeMedia) {
+    // Own native mover: DCIM/<name>, photos and videos together, ids stay the same.
+    const target = (albumId && (await albumFolder(albumId))) || albumName;
+    await SwipeWipeMedia.moveToFolder(items.map((i) => i.id), target);
+    albumTitles = null;
+    return refresh(items);
+  }
+  try {
+    out = await moveModern(items, albumName, albumId);
+  } catch (e) {
+    if (isUserCancel(e)) throw e;
+    try {
+      out = await moveLegacy(items, albumName);
+    } catch (e2) {
+      if (isUserCancel(e2)) throw e2;
+      throw new Error(`${errText(e)} | fallback: ${errText(e2)}`);
+    }
+  }
+  albumTitles = null;
+  return out;
+}
+
+export function describeError(e: unknown): string {
+  return isUserCancel(e) ? 'You tapped Deny, so nothing moved.' : `Move failed: ${errText(e)}`;
 }
 
 function mimeFor(item: Item): string {

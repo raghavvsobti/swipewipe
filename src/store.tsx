@@ -1,23 +1,30 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { Item } from './media';
+import type { Item, Moved } from './media';
+
+/**
+ * Everything lives in AsyncStorage on the phone, as one JSON record.
+ * Lists hold references (id, path, size), never copies of photos.
+ */
 
 type Stats = { freedBytes: number; deletedCount: number; keptCount: number };
 
 export type Action = 'trash' | 'keep' | 'fav' | 'tag' | 'album';
-export type HistoryEntry = { item: Item; action: Action; cat?: string };
+export type HistoryEntry = { item: Item; action: Action; cats?: string[] };
 
 export const DEFAULT_CATEGORIES = ['Travel', 'Family', 'Friends', 'Food', 'Pets', 'Documents', 'Memes'];
+export const FAV_LIST = '__fav__';
 
 type Store = {
   ready: boolean;
   kept: Set<string>;
   trash: Item[];
+  trashIds: Set<string>;
   favorites: Item[];
   categories: string[];
   tagged: Record<string, Item[]>;
   stats: Stats;
-  apply: (item: Item, action: Action, cat?: string) => void;
+  apply: (item: Item, action: Action, cats?: string[]) => void;
   undo: () => HistoryEntry | null;
   canUndo: boolean;
   restore: (id: string) => void;
@@ -27,16 +34,24 @@ type Store = {
   removeCategory: (name: string) => void;
   unfavorite: (id: string) => void;
   untag: (cat: string, id: string) => void;
+  catsOf: (id: string) => string[];
+  isFav: (id: string) => boolean;
   synced: Record<string, string[]>;
+  movedTo: Record<string, string>;
+  markSynced: (list: string | null, albumName: string, ids: string[], moved: Moved) => void;
+  markListDone: (list: string, ids: string[]) => void;
   autoAlbum: Record<string, boolean>;
   setAutoAlbum: (list: string, on: boolean) => void;
-  markSynced: (list: string, ids: string[], uris: Record<string, string>) => void;
+  recentCats: string[];
+  recentAlbums: string[];
+  touchCat: (name: string) => void;
+  touchAlbum: (title: string) => void;
 };
-
-export const FAV_LIST = '__fav__';
 
 const Ctx = createContext<Store | null>(null);
 const KEY = 'swipewipe:v1';
+
+const bump = (list: string[], name: string) => [name, ...list.filter((x) => x !== name)].slice(0, 30);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -47,7 +62,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [tagged, setTagged] = useState<Record<string, Item[]>>({});
   const [stats, setStats] = useState<Stats>({ freedBytes: 0, deletedCount: 0, keptCount: 0 });
   const [synced, setSynced] = useState<Record<string, string[]>>({});
+  const [movedTo, setMovedTo] = useState<Record<string, string>>({});
   const [autoAlbum, setAutoAlbumState] = useState<Record<string, boolean>>({});
+  const [recentCats, setRecentCats] = useState<string[]>([]);
+  const [recentAlbums, setRecentAlbums] = useState<string[]>([]);
   const history = useRef<HistoryEntry[]>([]);
   const [histLen, setHistLen] = useState(0);
 
@@ -61,9 +79,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFavorites(d.favorites ?? []);
         if (Array.isArray(d.categories) && d.categories.length) setCategories(d.categories);
         setTagged(d.tagged ?? {});
-        setSynced(d.synced ?? {});
-        setAutoAlbumState(d.autoAlbum ?? {});
         setStats({ freedBytes: 0, deletedCount: 0, keptCount: 0, ...(d.stats ?? {}) });
+        setSynced(d.synced ?? {});
+        setMovedTo(d.movedTo ?? {});
+        setAutoAlbumState(d.autoAlbum ?? {});
+        setRecentCats(d.recentCats ?? []);
+        setRecentAlbums(d.recentAlbums ?? []);
       })
       .catch(() => {})
       .finally(() => setReady(true));
@@ -74,14 +95,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const t = setTimeout(() => {
       AsyncStorage.setItem(
         KEY,
-        JSON.stringify({ kept: [...kept], trash, favorites, categories, tagged, stats, synced, autoAlbum }),
+        JSON.stringify({
+          kept: [...kept], trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums,
+        }),
       ).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
-  }, [ready, kept, trash, favorites, categories, tagged, stats, synced, autoAlbum]);
+  }, [ready, kept, trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums]);
+
+  const trashIds = useMemo(() => new Set(trash.map((t) => t.id)), [trash]);
 
   const addKept = (id: string, delta: 1 | -1) => {
     setKept((s) => {
+      if (delta > 0 && s.has(id)) return s;
       const n = new Set(s);
       if (delta > 0) n.add(id);
       else n.delete(id);
@@ -90,23 +116,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setStats((s) => ({ ...s, keptCount: Math.max(0, s.keptCount + delta) }));
   };
 
-  const apply = useCallback((item: Item, action: Action, cat?: string) => {
+  const addTo = (list: Item[], item: Item) => (list.some((x) => x.id === item.id) ? list : [item, ...list]);
+
+  const apply = useCallback((item: Item, action: Action, cats?: string[]) => {
     if (action === 'trash') {
-      setTrash((t) => (t.some((x) => x.id === item.id) ? t : [item, ...t]));
+      setTrash((t) => addTo(t, item));
     } else {
       addKept(item.id, 1);
-      if (action === 'fav') {
-        setFavorites((f) => (f.some((x) => x.id === item.id) ? f : [item, ...f]));
-      } else if (action === 'tag' && cat) {
+      if (action === 'fav') setFavorites((f) => addTo(f, item));
+      if (action === 'tag' && cats?.length) {
         setTagged((t) => {
-          const list = t[cat] ?? [];
-          return list.some((x) => x.id === item.id) ? t : { ...t, [cat]: [item, ...list] };
+          const n = { ...t };
+          for (const c of cats) n[c] = addTo(n[c] ?? [], item);
+          return n;
         });
+        setRecentCats((r) => cats.reduce((acc, c) => bump(acc, c), r));
       }
     }
     // Album moves change files on the phone, so undo skips them.
     if (action !== 'album') {
-      history.current.push({ item, action, cat });
+      history.current.push({ item, action, cats });
       if (history.current.length > 50) history.current.shift();
       setHistLen(history.current.length);
     }
@@ -116,14 +145,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const last = history.current.pop();
     setHistLen(history.current.length);
     if (!last) return null;
-    const { item, action, cat } = last;
+    const { item, action, cats } = last;
     if (action === 'trash') {
       setTrash((t) => t.filter((x) => x.id !== item.id));
     } else {
       addKept(item.id, -1);
       if (action === 'fav') setFavorites((f) => f.filter((x) => x.id !== item.id));
-      if (action === 'tag' && cat) {
-        setTagged((t) => ({ ...t, [cat]: (t[cat] ?? []).filter((x) => x.id !== item.id) }));
+      if (action === 'tag' && cats?.length) {
+        setTagged((t) => {
+          const n = { ...t };
+          for (const c of cats) n[c] = (n[c] ?? []).filter((x) => x.id !== item.id);
+          return n;
+        });
       }
     }
     return last;
@@ -135,7 +168,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const onDeleted = useCallback((items: Item[]) => {
     const ids = new Set(items.map((i) => i.id));
     const bytes = items.reduce((a, i) => a + (i.size || 0), 0);
-    setTrash((t) => t.filter((x) => !ids.has(x.id)));
+    const drop = (arr: Item[]) => arr.filter((x) => !ids.has(x.id));
+    setTrash(drop);
+    setFavorites(drop);
+    setTagged((t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, drop(v)])));
     setStats((s) => ({ ...s, freedBytes: s.freedBytes + bytes, deletedCount: s.deletedCount + items.length }));
     history.current = history.current.filter((h) => !ids.has(h.item.id));
     setHistLen(history.current.length);
@@ -162,30 +198,60 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const markSynced = useCallback((list: string, ids: string[], uris: Record<string, string>) => {
-    setSynced((s) => ({ ...s, [list]: [...new Set([...(s[list] ?? []), ...ids])] }));
+  const catsOf = useCallback(
+    (id: string) => Object.entries(tagged).filter(([, v]) => v.some((x) => x.id === id)).map(([k]) => k),
+    [tagged],
+  );
+  const isFav = useCallback((id: string) => favorites.some((x) => x.id === id), [favorites]);
+
+  /** After a gallery move: record the album, and fix ids/paths everywhere. */
+  const markSynced = useCallback((list: string | null, albumName: string, ids: string[], moved: Moved) => {
+    const newId = (id: string) => moved[id]?.id ?? id;
+    if (list) setSynced((s) => ({ ...s, [list]: [...new Set([...(s[list] ?? []), ...ids.map(newId)])] }));
+    setMovedTo((m) => {
+      const n = { ...m };
+      for (const id of ids) {
+        delete n[id];
+        n[newId(id)] = albumName;
+      }
+      return n;
+    });
+    setRecentAlbums((r) => bump(r, albumName));
     const fix = (arr: Item[]) =>
-      arr.some((x) => uris[x.id] && uris[x.id] !== x.uri) ? arr.map((x) => (uris[x.id] ? { ...x, uri: uris[x.id] } : x)) : arr;
+      arr.some((x) => moved[x.id])
+        ? arr.map((x) => (moved[x.id] ? { ...x, id: moved[x.id].id, uri: moved[x.id].uri, albumId: moved[x.id].albumId } : x))
+        : arr;
     setFavorites(fix);
     setTrash(fix);
-    setTagged((t) => {
-      const n: Record<string, Item[]> = {};
-      for (const k of Object.keys(t)) n[k] = fix(t[k]);
+    setTagged((t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, fix(v)])));
+    setKept((s) => {
+      if (!ids.some((id) => moved[id] && moved[id].id !== id)) return s;
+      const n = new Set(s);
+      for (const id of ids) if (moved[id] && n.has(id)) {
+        n.delete(id);
+        n.add(moved[id].id);
+      }
       return n;
     });
   }, []);
 
-  const setAutoAlbum = useCallback((list: string, on: boolean) => {
-    setAutoAlbumState((a) => ({ ...a, [list]: on }));
+  const markListDone = useCallback((list: string, ids: string[]) => {
+    setSynced((s) => ({ ...s, [list]: [...new Set([...(s[list] ?? []), ...ids])] }));
   }, []);
+
+  const setAutoAlbum = useCallback((list: string, on: boolean) => setAutoAlbumState((a) => ({ ...a, [list]: on })), []);
+  const touchCat = useCallback((name: string) => setRecentCats((r) => bump(r, name)), []);
+  const touchAlbum = useCallback((title: string) => setRecentAlbums((r) => bump(r, title)), []);
 
   const value = useMemo(
     () => ({
-      ready, kept, trash, favorites, categories, tagged, stats, apply, undo, canUndo: histLen > 0,
-      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, synced, markSynced, autoAlbum, setAutoAlbum,
+      ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, canUndo: histLen > 0,
+      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
+      synced, movedTo, markSynced, markListDone, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum,
     }),
-    [ready, kept, trash, favorites, categories, tagged, stats, apply, undo, histLen,
-      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, synced, markSynced, autoAlbum, setAutoAlbum],
+    [ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, histLen,
+      restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
+      synced, movedTo, markSynced, markListDone, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

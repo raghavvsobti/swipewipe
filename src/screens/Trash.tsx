@@ -103,12 +103,18 @@ export function Trash({ onBack }: { onBack: () => void }) {
         items={store.trash}
         index={open}
         onClose={() => setOpen(null)}
-        actionLabel="Restore"
-        onAction={(it) => {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-          if (store.trash.length <= 1) setOpen(null);
-          store.restore(it.id);
-        }}
+        actions={[
+          {
+            label: 'Restore',
+            icon: 'arrow-undo',
+            color: colors.keep,
+            onPress: (it) => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              if (store.trash.length <= 1) setOpen(null);
+              store.restore(it.id);
+            },
+          },
+        ]}
       />
 
       {freed && <Celebration bytes={freed.bytes} count={freed.count} onDone={() => { setFreed(null); onBack(); }} />}
