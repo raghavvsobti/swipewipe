@@ -15,6 +15,7 @@ export type Config = {
   cardBadges: boolean;
   filesMode: boolean;
   appsMode: boolean;
+  phoneMode: boolean;
   duplicates: boolean;
   storageStats: boolean;
   tutorialOnLaunch: boolean;
@@ -36,6 +37,7 @@ export const DEFAULT_CONFIG: Config = {
   cardBadges: true,
   filesMode: true,
   appsMode: true,
+  phoneMode: true,
   duplicates: true,
   storageStats: true,
   tutorialOnLaunch: true,

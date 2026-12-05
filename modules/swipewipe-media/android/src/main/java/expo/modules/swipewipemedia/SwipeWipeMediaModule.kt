@@ -75,6 +75,19 @@ class SwipeWipeMediaModule : Module() {
       uninstallLauncher = registerForActivityResult(UninstallContract())
     }
 
+    // ----- phone health -----
+
+    AsyncFunction("phoneStorage") Coroutine { -> withContext(Dispatchers.IO) { PhoneOps.storage(context) } }
+    AsyncFunction("phoneMemory") { PhoneOps.memory(context) }
+    AsyncFunction("phoneBattery") { PhoneOps.battery(context) }
+    AsyncFunction("screenTime") Coroutine { hours: Int -> withContext(Dispatchers.IO) { PhoneOps.screenTime(context, hours) } }
+    AsyncFunction("appCaches") Coroutine { -> withContext(Dispatchers.IO) { PhoneOps.appCaches(context) } }
+    AsyncFunction("junkScan") Coroutine { -> withContext(Dispatchers.IO) { PhoneOps.junkScan(context) } }
+    AsyncFunction("junkClean") Coroutine { paths: List<String>, dirs: List<String> ->
+      withContext(Dispatchers.IO) { PhoneOps.junkClean(context, paths, dirs) }
+    }
+    AsyncFunction("openSetting") { which: String -> PhoneOps.openSetting(context, which) }
+
     // ----- apps mode -----
 
     AsyncFunction("listApps") Coroutine { ->

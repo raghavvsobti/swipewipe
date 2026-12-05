@@ -11,6 +11,7 @@ import { describeError, getAlbumTitles, shareItem, type Filter, type Item } from
 import { useMode, type Mode } from '../mode';
 import { useConfig } from '../config';
 import { StreakChip } from '../components/Streak';
+import { ModeSwitch } from '../components/ModeSwitch';
 import { filtersFor, folderOf, loadPage, moveTo, openExternal } from '../source';
 import { FAV_LIST, useStore, type Action } from '../store';
 import { colors, formatBytes, gradients, monthLabel } from '../theme';
@@ -27,11 +28,6 @@ type Props = {
   setMode: (m: Mode) => void;
 };
 
-const MODES: { id: Mode; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: 'photos', label: 'Photos', icon: 'images' },
-  { id: 'files', label: 'Files', icon: 'document-text' },
-  { id: 'apps', label: 'Apps', icon: 'apps' },
-];
 
 function ToolPill({
   icon,
@@ -323,18 +319,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         <RoundButton icon="settings-outline" size={40} color={colors.muted} onPress={() => { tap(); openSettings(); }} />
       </View>
 
-      {(config.filesMode || config.appsMode) && (
-        <View style={styles.modeRow}>
-          {MODES.filter((m) => (m.id === 'files' ? config.filesMode : m.id === 'apps' ? config.appsMode : true)).map((m) => (
-            <Pressable key={m.id} onPress={() => { tap(); setMode(m.id); }} style={[styles.modeBtn, mode === m.id && styles.modeOn]}>
-              <Ionicons name={m.icon} size={15} color={mode === m.id ? '#fff' : colors.muted} />
-              <Text style={[styles.modeText, mode === m.id && { color: '#fff' }]} numberOfLines={1}>
-                {m.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
+      <ModeSwitch setMode={setMode} />
 
       <View style={styles.toolRow}>
         {config.duplicates && mode !== 'apps' && (

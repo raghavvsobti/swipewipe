@@ -32,7 +32,29 @@ export type OfficeText =
   | { kind: 'xlsx'; rows: string[][] }
   | { kind: 'none' };
 
+export type JunkGroup = {
+  id: string;
+  title: string;
+  note: string;
+  count: number;
+  bytes: number;
+  paths: string[];
+  dirs: string[];
+  defaultOn: boolean;
+};
+
+export type AppUsage = { id: string; label: string; ms: number; lastUsed: number };
+export type AppCache = { id: string; label: string; cache: number; data: number; app: number };
+
 type SwipeWipeMediaModule = {
+  phoneStorage(): Promise<{ total: number; free: number; images: number; videos: number; audio: number; docs: number; apps: number; other: number }>;
+  phoneMemory(): Promise<{ total: number; available: number; threshold: number; low: boolean; own: number }>;
+  phoneBattery(): Promise<{ percent: number; temperature: number; voltage: number; health: string; charging: boolean; currentMa: number }>;
+  screenTime(hours: number): Promise<AppUsage[]>;
+  appCaches(): Promise<AppCache[]>;
+  junkScan(): Promise<JunkGroup[]>;
+  junkClean(paths: string[], dirs: string[]): Promise<{ freed: number; removed: number }>;
+  openSetting(which: 'battery' | 'storage' | 'settings'): Promise<void>;
   /** Moves gallery items (MediaStore ids) into DCIM/<folder>/. Returns how many moved. */
   moveToFolder(ids: string[], folder: string): Promise<number>;
   hasAllFilesAccess(): Promise<boolean>;

@@ -13,6 +13,7 @@ import { CelebrationHost } from './src/components/Streak';
 import { Tutorial } from './src/components/Tutorial';
 import { ConfigProvider, useConfig } from './src/config';
 import { planReminders } from './src/reminders';
+import { Phone } from './src/screens/Phone';
 import { Progress } from './src/screens/Progress';
 import { Settings } from './src/screens/Settings';
 import { ML, type Filter } from './src/media';
@@ -36,7 +37,7 @@ export default function App() {
 
   useEffect(() => {
     AsyncStorage.getItem(MODE_KEY)
-      .then((m) => setModeState(m === 'files' || m === 'apps' ? m : 'photos'))
+      .then((m) => setModeState(m === 'files' || m === 'apps' || m === 'phone' ? m : 'photos'))
       .catch(() => setModeState('photos'));
   }, []);
 
@@ -58,7 +59,7 @@ export default function App() {
             {/* Each mode keeps its own lists, categories and trash. */}
             <StoreProvider
               key={mode}
-              storageKey={mode === 'files' ? 'swipewipe:files:v1' : mode === 'apps' ? 'swipewipe:apps:v1' : 'swipewipe:v1'}
+              storageKey={mode === 'files' ? 'swipewipe:files:v1' : mode === 'apps' ? 'swipewipe:apps:v1' : mode === 'phone' ? 'swipewipe:phone:v1' : 'swipewipe:v1'}
               defaults={mode === 'files' ? FILE_CATEGORIES : mode === 'apps' ? APP_CATEGORIES : undefined}
             >
               <ErrorBoundary onReset={() => setMode('photos')}>
@@ -80,8 +81,8 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   const { config } = useConfig();
   // Files mode switched off in Settings: fall back to photos.
   useEffect(() => {
-    if ((!config.filesMode && mode === 'files') || (!config.appsMode && mode === 'apps')) setMode('photos');
-  }, [config.filesMode, config.appsMode, mode, setMode]);
+    if ((!config.filesMode && mode === 'files') || (!config.appsMode && mode === 'apps') || (!config.phoneMode && mode === 'phone')) setMode('photos');
+  }, [config.filesMode, config.appsMode, config.phoneMode, mode, setMode]);
   const [perm, setPerm] = useState<Perm>('unknown');
   const [screen, setScreen] = useState<Screen>('home');
   const [filter, setFilter] = useState<Filter>({ kind: 'recent' });
@@ -91,7 +92,7 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
       setPerm((await hasFileAccess()) ? 'granted' : 'ask');
       return;
     }
-    if (mode === 'apps') {
+    if (mode === 'apps' || mode === 'phone') {
       setPerm('granted');
       return;
     }
@@ -143,7 +144,10 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
 
   return (
     <View style={{ flex: 1 }}>
-      {screen === 'home' && (
+      {screen === 'home' && mode === 'phone' && (
+        <Phone setMode={setMode} openSettings={() => setScreen('settings')} openProgress={() => setScreen('progress')} />
+      )}
+      {screen === 'home' && mode !== 'phone' && (
         <Home
           filter={filter}
           setFilter={setFilter}

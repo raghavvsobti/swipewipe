@@ -38,6 +38,7 @@ const SECTIONS: { title: string; rows: { key: BoolKey; label: string; note: stri
     rows: [
       { key: 'filesMode', label: 'Files mode', note: 'Swipe PDFs and documents', icon: 'document-text' },
       { key: 'appsMode', label: 'Apps mode', note: 'Swipe installed apps to keep or uninstall', icon: 'apps' },
+      { key: 'phoneMode', label: 'Phone health', note: 'Storage, junk, RAM and battery tab', icon: 'speedometer' },
       { key: 'duplicates', label: 'Duplicates finder', note: 'Copy button on the home screen', icon: 'copy' },
       { key: 'tutorialOnLaunch', label: 'Tutorial for new installs', note: 'Shows the walkthrough the first time', icon: 'school' },
     ],

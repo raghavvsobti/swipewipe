@@ -44,6 +44,10 @@ A Photos / Files switch on the home screen. Files mode swipes through PDFs, Word
 
 Swipe installed apps (user apps with a launcher icon). Filters: Newest, Least used (needs Usage access), Largest, Oldest. Cards show icon, version, install and update dates, last use and size. Left sends to trash; emptying it opens Android's uninstall dialog for each app in turn. Apps keep their own favorites and categories (Social, Games, Work, Finance, Shopping, Travel, Tools, Entertainment). Uses QUERY_ALL_PACKAGES and REQUEST_DELETE_PACKAGES, fine for sideloading; the Play Store limits both.
 
+## Phone health
+
+A 4th tab with a 0 to 100 health score and fixes. Storage split into photos, videos, files, audio, apps and other. Junk cleaner groups (leftover install files, thumbnail caches, empty folders, old downloads, WhatsApp statuses, sent photos and videos, old voice notes), each ticked separately; WhatsApp and downloads start unticked. RAM in use with recently active apps (Android hides per-app RAM). Battery level, temperature, health, current, and today's screen time per app as the best hint of drain. App caches ranked by size, cleared from each app's page (Android blocks clearing other apps' caches directly).
+
 ## Duplicates
 
 Finds exact copies (same size, then same bytes: full MD5 up to 20 MB, head + tail + size above that), marks every copy but the oldest, lets you change the marks, then asks for a review before sending them to the trash. One copy per group always stays.
