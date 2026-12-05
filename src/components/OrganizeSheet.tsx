@@ -100,9 +100,27 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
     onPick(p);
   };
 
+  // Quick save: tapping a category arms it for 3 seconds; tap it again (or double tap) to save right away.
+  const [armed, setArmed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(null), 3000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  useEffect(() => {
+    if (!visible) setArmed(null);
+  }, [visible]);
+
   const toggle = (c: string) => {
+    if (armed === c) {
+      setArmed(null);
+      pick({ type: 'tags', cats: picked.includes(c) ? picked : [...picked, c] });
+      return;
+    }
     tap();
-    setPicked((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));
+    const on = picked.includes(c);
+    setPicked((p) => (on ? p.filter((x) => x !== c) : [...p, c]));
+    setArmed(on ? null : c);
   };
 
   return (
@@ -176,19 +194,26 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
 
             {!showAlbums && (
             <>
-            <Text style={styles.section}>CATEGORIES · PICK ONE OR MORE</Text>
+            <Text style={styles.section}>CATEGORIES · TAP TWICE TO SAVE FAST</Text>
             <View style={styles.wrapRow}>
               {cats.map((c) => {
                 const on = picked.includes(c);
+                const ready = armed === c;
                 return (
-                  <Pressable key={c} onPress={() => toggle(c)} style={[styles.chip, on && styles.chipOn]}>
+                  <Pressable key={c} onPress={() => toggle(c)} style={[styles.chip, on && styles.chipOn, ready && styles.chipArmed]}>
                     {on ? (
                       <Ionicons name="checkmark-circle" size={15} color="#fff" />
                     ) : (
                       store.autoAlbum[c] && <Ionicons name="images" size={13} color={colors.accent} />
                     )}
                     <Text style={[styles.chipText, on && { color: '#fff' }]}>{c}</Text>
-                    {!!store.tagged[c]?.length && <Text style={[styles.chipCount, on && { color: '#fff' }]}>{store.tagged[c].length}</Text>}
+                    {ready ? (
+                      <View style={styles.saveTag}>
+                        <Text style={styles.saveTagText}>Tap to save</Text>
+                      </View>
+                    ) : (
+                      !!store.tagged[c]?.length && <Text style={[styles.chipCount, on && { color: '#fff' }]}>{store.tagged[c].length}</Text>
+                    )}
                   </Pressable>
                 );
               })}
@@ -225,15 +250,6 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
                 </Pressable>
               </View>
             )}
-            <Pressable
-              disabled={!picked.length}
-              onPress={() => pick({ type: 'tags', cats: picked })}
-              style={[styles.done, !picked.length && { opacity: 0.4 }]}
-            >
-              <Text style={styles.doneText}>
-                {picked.length ? `Save to ${picked.length} ${picked.length === 1 ? 'category' : 'categories'}` : 'Pick a category'}
-              </Text>
-            </Pressable>
             </>
             )}
 
@@ -301,6 +317,14 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
                 : 'Categories live in SwipeWipe, one photo fits many. A phone album moves the file itself, so a photo sits in one album and never gets copied.'}
             </Text>
           </ScrollView>
+          {!showAlbums && picked.length > 0 && (
+            <Pressable onPress={() => pick({ type: 'tags', cats: picked })} style={styles.done}>
+              <Ionicons name="checkmark-done" size={18} color="#fff" />
+              <Text style={styles.doneText}>
+                Save to {picked.length === 1 ? picked[0] : `${picked.length} categories`}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -376,7 +400,19 @@ const styles = StyleSheet.create({
   chipNew: { borderStyle: 'dashed', borderColor: colors.accent },
   chipText: { color: colors.text, fontWeight: '700', fontSize: 14 },
   chipCount: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  done: { marginTop: 12, height: 46, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  done: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipArmed: { borderColor: colors.gold, borderWidth: 2 },
+  saveTag: { backgroundColor: colors.gold, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  saveTagText: { color: '#07070D', fontSize: 11, fontWeight: '900' },
   doneText: { color: '#fff', fontWeight: '800', fontSize: 15 },
   inputRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   input: {

@@ -177,6 +177,21 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     }
   }, [offset, visible.length]);
 
+  // Viewer ran out of cards: close it instead of popping back open later.
+  useEffect(() => {
+    if (viewIndex !== null && visible.length === 0) setViewIndex(null);
+  }, [viewIndex, visible.length]);
+
+  /** Decide from the full-screen viewer: same as a swipe, then the viewer shows the next one. */
+  const decide = (item: Item, action: 'trash' | 'keep' | 'fav') => {
+    if (action === 'trash') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    store.apply(item, action);
+    if (filterRef.current.kind === 'rethink') setReviewed((r) => new Set(r).add(item.id));
+    setQueue((q) => q.filter((x) => x.id !== item.id));
+    setToast(action === 'trash' ? 'Sent to trash' : action === 'fav' ? 'Added to Favorites' : 'Kept');
+  };
+
   const onSwiped = useCallback(
     (item: Item, dir: Dir) => {
       swiping.current = false;
@@ -436,11 +451,19 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         index={viewIndex}
         onClose={(last) => {
           setViewIndex(null);
-          if (last !== offset) {
+          const target = Math.min(last, Math.max(0, visible.length - 1));
+          if (target !== offset) {
             setEntering(null);
-            setOffset(last);
+            setOffset(target);
           }
         }}
+        actions={[
+          { label: 'Wipe', icon: 'close', color: colors.del, onPress: (it) => decide(it, 'trash') },
+          ...(config.swipeUpFavorite
+            ? [{ label: 'Favorite', icon: 'star' as const, color: colors.gold, onPress: (it: Item) => decide(it, 'fav') }]
+            : []),
+          { label: 'Keep', icon: 'heart', color: colors.keep, onPress: (it) => decide(it, 'keep') },
+        ]}
       />
       <OrganizeSheet item={top3[0]} visible={organizing} busy={moving} onClose={() => !moving && setOrganizing(false)} onPick={onOrganize} />
     </View>
