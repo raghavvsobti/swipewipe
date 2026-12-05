@@ -22,7 +22,7 @@ import {
   type Album,
 } from '../source';
 import { FAV_LIST, useStore } from '../store';
-import { colors } from '../theme';
+import { colors, recentThenAlpha } from '../theme';
 
 const FAV = FAV_LIST;
 type Section = 'lists' | 'albums';
@@ -54,12 +54,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
   const loadAlbums = useCallback(() => {
     listAlbums(mode)
       .then((a) => {
-        const rank = new Map(store.recentAlbums.map((r, i) => [r, i]));
-        setAlbums(
-          [...a]
-            .filter((x) => x.count > 0)
-            .sort((x, y) => (rank.get(x.title) ?? 1e6) - (rank.get(y.title) ?? 1e6) || y.count - x.count),
-        );
+        setAlbums(recentThenAlpha(a.filter((x) => x.count > 0), (x) => x.title, store.recentAlbums));
       })
       .catch(() => setAlbums([]));
   }, [store.recentAlbums, mode]);
@@ -83,9 +78,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
 
   const sortedCats = useMemo(() => {
     const r = store.recentCats;
-    return [...store.categories]
-      .sort((a, b) => (r.indexOf(a) + 1 || 1e6) - (r.indexOf(b) + 1 || 1e6))
-      .filter((c) => !needle || c.toLowerCase().includes(needle));
+    return recentThenAlpha(store.categories, (c) => c, r).filter((c) => !needle || c.toLowerCase().includes(needle));
   }, [store.categories, store.recentCats, needle]);
   const shownAlbums = albums?.filter((a) => !needle || a.title.toLowerCase().includes(needle)) ?? null;
 
@@ -312,6 +305,15 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
 
   // ----- viewer actions -----
   const viewerActions = [
+    {
+      label: 'Add to…',
+      icon: 'folder-open' as const,
+      color: colors.accent,
+      onPress: (it: Item) => {
+        setSelected(new Set([it.id]));
+        setOrganizing(true);
+      },
+    },
     {
       label: (it: Item) => (store.trashIds.has(it.id) ? 'Restore' : 'Wipe'),
       icon: 'trash-outline' as const,

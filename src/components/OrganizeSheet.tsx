@@ -17,7 +17,7 @@ import type { Item } from '../media';
 import { useMode } from '../mode';
 import { listAlbums, pathOf, type Album } from '../source';
 import { useStore } from '../store';
-import { colors } from '../theme';
+import { colors, recentThenAlpha } from '../theme';
 import { tap } from './ui';
 
 export type OrganizePick =
@@ -38,10 +38,7 @@ type Props = {
 };
 
 /** Sort names so recently used ones come first, the rest keep their order. */
-function recentFirst<T>(list: T[], name: (x: T) => string, recent: string[]): T[] {
-  const rank = new Map(recent.map((r, i) => [r, i]));
-  return [...list].sort((a, b) => (rank.get(name(a)) ?? 1e6) - (rank.get(name(b)) ?? 1e6));
-}
+const recentFirst = recentThenAlpha;
 
 let lastTab: 'cats' | 'albums' = 'cats';
 

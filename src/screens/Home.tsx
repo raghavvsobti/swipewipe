@@ -84,6 +84,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   const [view, setView] = useState<'deck' | 'grid'>('deck');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOrg, setBulkOrg] = useState(false);
+  const [orgItem, setOrgItem] = useState<Item | null>(null);
   const [offset, setOffset] = useState(0);
   const page = useRef<{ cursor?: string; hasMore: boolean; busy: boolean; gen: number }>({ hasMore: true, busy: false, gen: 0 });
   const topRef = useRef<CardHandle>(null);
@@ -323,7 +324,10 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   };
 
   const onOrganize = async (p: OrganizePick) => {
-    const item = visible[offset];
+    // From the full view the sheet acts on the item on screen, without animating the deck.
+    const fromViewer = orgItem;
+    const item = fromViewer ?? visible[offset];
+    setOrgItem(null);
     if (!item) return;
     if (p.type === 'gallery') {
       setOrganizing(false);
@@ -337,13 +341,18 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     }
     if (p.type === 'fav') {
       setOrganizing(false);
-      doSwipe('up');
+      if (fromViewer) decide(item, 'fav');
+      else doSwipe('up');
       return;
     }
     if (p.type === 'tags') {
       setOrganizing(false);
       setToast(`Saved to ${p.cats.join(', ')}`);
-      doSwipe('right', { action: 'tag', cats: p.cats });
+      if (fromViewer) {
+        store.apply(item, 'tag', p.cats);
+        if (filterRef.current.kind === 'rethink') setReviewed((r) => new Set(r).add(item.id));
+        setQueue((q) => q.filter((x) => x.id !== item.id));
+      } else doSwipe('right', { action: 'tag', cats: p.cats });
       return;
     }
     setMoving(true);
@@ -355,7 +364,10 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       setMoving(false);
       setOrganizing(false);
       setToast(`Moved to ${name}`);
-      doSwipe('right', { action: 'album' });
+      if (fromViewer) {
+        store.apply(item, 'album');
+        setQueue((q) => q.filter((x) => x.id !== item.id));
+      } else doSwipe('right', { action: 'album' });
     } catch (e) {
       setMoving(false);
       setOrganizing(false);
@@ -636,9 +648,18 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
             ? [{ label: 'Favorite', icon: 'star' as const, color: colors.gold, onPress: (it: Item) => decide(it, 'fav') }]
             : []),
           { label: 'Keep', icon: 'heart', color: colors.keep, onPress: (it) => decide(it, 'keep') },
+          {
+            label: 'Add to…',
+            icon: 'folder-open',
+            color: colors.accent,
+            onPress: (it) => {
+              setOrgItem(it);
+              setOrganizing(true);
+            },
+          },
         ]}
       />
-      <OrganizeSheet item={top3[0]} visible={organizing} busy={moving} onClose={() => !moving && setOrganizing(false)} onPick={onOrganize} />
+      <OrganizeSheet item={orgItem ?? top3[0]} visible={organizing} busy={moving} onClose={() => { if (!moving) { setOrganizing(false); setOrgItem(null); } }} onPick={onOrganize} />
     </View>
   );
 }

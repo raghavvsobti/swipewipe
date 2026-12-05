@@ -60,3 +60,15 @@ export function formatDuration(sec: number): string {
   const s = Math.round(sec || 0);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+/** The most recently used few on top (newest first), everything else A to Z. */
+export function recentThenAlpha<T>(list: T[], name: (x: T) => string, recent: string[], top = 3): T[] {
+  const head = recent.slice(0, top);
+  const rank = new Map(head.map((r, i) => [r, i]));
+  return [...list].sort((a, b) => {
+    const ra = rank.get(name(a));
+    const rb = rank.get(name(b));
+    if (ra !== undefined || rb !== undefined) return (ra ?? 1e6) - (rb ?? 1e6);
+    return name(a).localeCompare(name(b), undefined, { sensitivity: 'base', numeric: true });
+  });
+}
