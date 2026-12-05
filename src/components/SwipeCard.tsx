@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useImperativeHandle, useMemo } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
+import { GestureDetector, useCompetingGestures, useLongPressGesture, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -29,6 +29,7 @@ type Props = {
   enterFrom?: Dir | null;
   onSwiped: (item: Item, dir: Dir) => void;
   onOpen: (item: Item) => void;
+  onLongPress?: (item: Item) => void;
   ref?: React.Ref<CardHandle>;
   player?: VideoPlayer;
   albumName?: string;
@@ -37,7 +38,7 @@ type Props = {
   allowUp?: boolean;
 };
 
-export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, player, albumName, cats, fav, allowUp = true }: Props) {
+export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPress, ref, player, albumName, cats, fav, allowUp = true }: Props) {
   const { width, height } = useWindowDimensions();
   const threshold = width * 0.28;
   const upThreshold = height * 0.16;
@@ -122,7 +123,17 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
     },
   });
 
-  const gesture = useCompetingGestures(pan, tap);
+  const hold = () => onLongPress?.(item);
+  const longPress = useLongPressGesture({
+    enabled: isTop && !!onLongPress,
+    minDuration: 450,
+    onActivate: () => {
+      'worklet';
+      scheduleOnRN(hold);
+    },
+  });
+
+  const gesture = useCompetingGestures(pan, longPress, tap);
 
   const cardStyle = useAnimatedStyle(() => {
     const rot = interpolate(tx.value, [-width, 0, width], [-14, 0, 14], Extrapolation.CLAMP);

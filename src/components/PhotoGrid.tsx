@@ -23,6 +23,8 @@ type Props = {
   inAlbum?: (id: string) => boolean;
   bottomPad?: number;
   header?: React.ReactElement;
+  /** Called near the bottom, to load more. */
+  onEndReached?: () => void;
 };
 
 const COLS_KEY = 'swipewipe:gridcols';
@@ -45,7 +47,7 @@ function ratio(item: Item): number {
  * Pinch in or out to change the number of columns. Long-press to select.
  * Only tiles near the screen are drawn, so big albums stay smooth.
  */
-export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum, bottomPad = 24, header }: Props) {
+export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum, bottomPad = 24, header, onEndReached }: Props) {
   const { width, height: screenH } = useWindowDimensions();
   const [cols, setColsState] = useState(savedCols);
   const [headerH, setHeaderH] = useState(0);
@@ -96,6 +98,8 @@ export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
+    const { contentSize, layoutMeasurement } = e.nativeEvent;
+    if (onEndReached && y + layoutMeasurement.height > contentSize.height - screenH) onEndReached();
     if (Math.abs(y - lastY.current) > 120) {
       lastY.current = y;
       setScrollY(y);

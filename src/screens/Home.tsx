@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
+import { PhotoGrid } from '../components/PhotoGrid';
+import { SelectionBar } from '../components/SelectionBar';
 import { SwipeCard, type CardHandle, type Dir } from '../components/SwipeCard';
 import { Chip, GradientButton, RoundButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
@@ -12,7 +14,7 @@ import { useMode, type Mode } from '../mode';
 import { useConfig } from '../config';
 import { StreakChip } from '../components/Streak';
 import { ModeSwitch } from '../components/ModeSwitch';
-import { filtersFor, folderOf, loadPage, moveTo, openExternal } from '../source';
+import { filtersFor, folderOf, loadPage, moveTo, openExternal, removeItems } from '../source';
 import { FAV_LIST, useStore, type Action } from '../store';
 import { colors, formatBytes, gradients, monthLabel } from '../theme';
 
@@ -78,6 +80,10 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   const [moving, setMoving] = useState(false);
   const [toast, setToast] = useState('');
   const [flushing, setFlushing] = useState(false);
+  // Grid view: the same queue as the deck, with long-press multi-select.
+  const [view, setView] = useState<'deck' | 'grid'>('deck');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkOrg, setBulkOrg] = useState(false);
   const [offset, setOffset] = useState(0);
   const page = useRef<{ cursor?: string; hasMore: boolean; busy: boolean; gen: number }>({ hasMore: true, busy: false, gen: 0 });
   const topRef = useRef<CardHandle>(null);
@@ -178,6 +184,80 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   useEffect(() => {
     if (viewIndex !== null && visible.length === 0) setViewIndex(null);
   }, [viewIndex, visible.length]);
+
+  const selItems = () => visible.filter((i) => selected.has(i.id));
+  const afterBulk = (ids: string[], text: string) => {
+    const gone = new Set(ids);
+    setQueue((q) => q.filter((x) => !gone.has(x.id)));
+    if (filterRef.current.kind === 'rethink') setReviewed((r) => new Set([...r, ...ids]));
+    setSelected(new Set());
+    setToast(text);
+  };
+
+  /** Same as swiping each selected item, in one go. */
+  const bulk = (action: 'keep' | 'trash' | 'fav') => {
+    const items = selItems();
+    if (!items.length) return;
+    if (action === 'trash') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+      store.trashMany(items);
+    } else if (action === 'fav') {
+      store.favMany(items);
+    } else {
+      items.forEach((it) => store.apply(it, 'keep'));
+    }
+    afterBulk(
+      items.map((i) => i.id),
+      `${items.length} ${action === 'trash' ? 'sent to trash' : action === 'fav' ? 'added to Favorites' : 'kept'}`,
+    );
+  };
+
+  const bulkDelete = async () => {
+    const items = selItems();
+    if (!items.length) return;
+    try {
+      const gone = await removeItems(mode, items);
+      if (gone.length) {
+        store.onDeleted(gone);
+        afterBulk(gone.map((g) => g.id), `${gone.length} ${mode === 'apps' ? 'uninstalled' : 'deleted'}`);
+      } else setToast('Nothing deleted');
+    } catch (e) {
+      setToast(describeError(e));
+    }
+  };
+
+  const onBulkOrganize = async (p: OrganizePick) => {
+    const items = selItems();
+    if (!items.length) return;
+    if (p.type === 'fav') {
+      store.favMany(items);
+      setBulkOrg(false);
+      afterBulk(items.map((i) => i.id), `${items.length} added to Favorites`);
+      return;
+    }
+    if (p.type === 'tags') {
+      store.tagMany(items, p.cats);
+      setBulkOrg(false);
+      afterBulk(items.map((i) => i.id), `${items.length} saved to ${p.cats.join(', ')}`);
+      return;
+    }
+    if (p.type === 'album' || p.type === 'newAlbum') {
+      const name = p.type === 'album' ? p.album.title : p.name;
+      setMoving(true);
+      try {
+        const moved = await moveTo(mode, items, name, p.type === 'album' ? p.album.id : undefined);
+        store.markSynced(null, name, items.map((i) => i.id), moved);
+        items.forEach((it) => store.apply(it, 'album'));
+        setBulkOrg(false);
+        afterBulk(items.map((i) => i.id), `${items.length} moved to ${name}`);
+      } catch (e) {
+        setBulkOrg(false);
+        setToast(describeError(e));
+      } finally {
+        setMoving(false);
+      }
+    }
+  };
 
   /** Decide from the full-screen viewer: same as a swipe, then the viewer shows the next one. */
   const decide = (item: Item, action: 'trash' | 'keep' | 'fav') => {
@@ -357,6 +437,15 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       )}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flexGrow: 0 }}>
+        <Chip
+          label={view === 'grid' ? 'Cards' : 'Grid'}
+          icon={view === 'grid' ? 'albums-outline' : 'grid-outline'}
+          active={view === 'grid'}
+          onPress={() => {
+            setSelected(new Set());
+            setView(view === 'grid' ? 'deck' : 'grid');
+          }}
+        />
         {filters.map(({ f, label, icon }) => (
           <Chip key={label} label={label} icon={icon} active={same(filter, f)} onPress={() => setFilter(f)} />
         ))}
@@ -386,6 +475,47 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         </View>
       )}
 
+      {view === 'grid' ? (
+        <View style={{ flex: 1 }}>
+          {selected.size > 0 ? (
+            <View style={styles.selHead}>
+              <Pressable onPress={() => { tap(); setSelected(new Set()); }} hitSlop={10}>
+                <Ionicons name="close" size={20} color={colors.text} />
+              </Pressable>
+              <Text style={styles.selCount}>{selected.size} selected</Text>
+              <Pressable
+                onPress={() => {
+                  tap();
+                  setSelected(selected.size === visible.length ? new Set() : new Set(visible.map((i) => i.id)));
+                }}
+                hitSlop={10}
+              >
+                <Text style={styles.selAll}>{selected.size === visible.length ? 'Select none' : 'Select all'}</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Text style={styles.gridHint}>Long-press to select many · tap to view</Text>
+          )}
+          {loading && !visible.length ? (
+            <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} />
+          ) : (
+            <PhotoGrid
+              items={visible}
+              selected={selected}
+              onSelect={setSelected}
+              onOpen={(i) => setViewIndex(i)}
+              trashIds={store.trashIds}
+              bottomPad={selected.size ? 120 : 30}
+              onEndReached={fetchMore}
+            />
+          )}
+          {!!toast && (
+            <View style={styles.toast} pointerEvents="none">
+              <Text style={styles.toastText}>{toast}</Text>
+            </View>
+          )}
+        </View>
+      ) : (
       <View style={styles.deck}>
         {loading && !top3.length ? (
           <View style={styles.center}>
@@ -416,6 +546,11 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
                 enterFrom={entering?.id === item.id ? entering.dir : null}
                 onSwiped={onSwiped}
                 onOpen={(it) => setViewIndex(Math.max(0, visible.indexOf(it)))}
+                onLongPress={(it) => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                  setSelected(new Set([it.id]));
+                  setView('grid');
+                }}
                 albumName={!config.cardBadges ? undefined : item.isFile ? folderOf(item) : item.albumId ? titles[item.albumId] : undefined}
                 cats={config.cardBadges ? store.catsOf(item.id) : undefined}
                 fav={config.cardBadges && store.isFav(item.id)}
@@ -431,8 +566,9 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
           </View>
         )}
       </View>
+      )}
 
-      {config.prevNext && top3.length > 0 && (
+      {view === 'deck' && config.prevNext && top3.length > 0 && (
         <View style={styles.navRow}>
           <Pressable onPress={goPrev} disabled={!canPrev} style={[styles.navBtn, !canPrev && styles.navOff]}>
             <Ionicons name="chevron-back" size={18} color={colors.text} />
@@ -449,6 +585,8 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         </View>
       )}
 
+      {view === 'deck' && (
+      <>
       <View style={styles.actions}>
         {config.undo && <RoundButton icon="arrow-undo" size={46} color={colors.keep2} disabled={!store.canUndo} onPress={doUndo} />}
         <RoundButton icon="close" size={70} color={colors.del} disabled={!top3.length} onPress={() => doSwipe('left')} />
@@ -456,7 +594,30 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         <RoundButton icon="heart" size={70} color={colors.keep} disabled={!top3.length} onPress={() => doSwipe('right')} />
         <RoundButton icon="folder-open" size={46} color={colors.accent} disabled={!top3.length} onPress={() => { tap(); setOrganizing(true); }} />
       </View>
-      <Text style={styles.hint}>{config.swipeUpFavorite ? '← wipe · ↑ favorite · keep →' : '← wipe · keep →'}</Text>
+      <Text style={styles.hint}>
+        {config.swipeUpFavorite ? '← wipe · ↑ favorite · keep →' : '← wipe · keep →'} · hold to select
+      </Text>
+      </>
+      )}
+
+      {view === 'grid' && selected.size > 0 && (
+        <SelectionBar
+          actions={[
+            { label: 'Keep', icon: 'heart', color: colors.keep, onPress: () => bulk('keep') },
+            { label: 'Wipe', icon: 'close-circle', color: colors.del, onPress: () => bulk('trash') },
+            ...(config.swipeUpFavorite ? [{ label: 'Favorite', icon: 'star' as const, color: colors.gold, onPress: () => bulk('fav') }] : []),
+            { label: 'Organize', icon: 'folder-open', color: colors.accent, onPress: () => setBulkOrg(true) },
+            { label: mode === 'apps' ? 'Uninstall' : 'Delete now', icon: 'flame', color: colors.del2, onPress: () => bulkDelete() },
+          ]}
+        />
+      )}
+      <OrganizeSheet
+        visible={bulkOrg}
+        count={selected.size}
+        busy={moving}
+        onClose={() => !moving && setBulkOrg(false)}
+        onPick={onBulkOrganize}
+      />
 
       <Viewer
         items={visible}
@@ -499,6 +660,10 @@ const styles = StyleSheet.create({
   pillText: { color: colors.text, fontWeight: '800', fontSize: 13 },
   pillBadge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   pillBadgeText: { color: '#07070D', fontSize: 11, fontWeight: '900' },
+  selHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 6 },
+  selCount: { flex: 1, color: colors.text, fontWeight: '900', fontSize: 16 },
+  selAll: { color: colors.accent, fontWeight: '800' },
+  gridHint: { color: colors.muted, fontSize: 12, paddingHorizontal: 20, paddingBottom: 6 },
   folderPill: {
     flexDirection: 'row',
     alignItems: 'center',
