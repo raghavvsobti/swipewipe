@@ -200,6 +200,59 @@ object FileOps {
     return null
   }
 
+  /** Photos and videos sorted by size, biggest first, with size and rotated dimensions. */
+  fun mediaBySize(context: Context, onlyVideo: Boolean, offset: Int, limit: Int): Map<String, Any?> {
+    val image = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
+    val video = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+    val sel = if (onlyVideo) "${MediaStore.Files.FileColumns.MEDIA_TYPE}=$video"
+    else "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN ($image, $video)"
+    val full = arrayOf("_id", "_data", "_display_name", "_size", "datetaken", "date_modified", "mime_type", "media_type", "width", "height", "orientation", "duration")
+    val out = ArrayList<Map<String, Any?>>()
+    var total = 0
+    val cursor = try {
+      context.contentResolver.query(filesUri, full, sel, null, "_size DESC")
+    } catch (e: Exception) {
+      context.contentResolver.query(filesUri, full.take(10).toTypedArray(), sel, null, "_size DESC")
+    }
+    cursor?.use { c ->
+      total = c.count
+      if (offset < total && c.moveToPosition(offset)) {
+        do {
+          val path = c.getString(1) ?: continue
+          val col = { name: String -> c.getColumnIndex(name) }
+          val oi = col("orientation")
+          val di = col("duration")
+          val orientation = if (oi >= 0) c.getInt(oi) else 0
+          var w = c.getInt(col("width"))
+          var h = c.getInt(col("height"))
+          if (orientation == 90 || orientation == 270) {
+            val t = w
+            w = h
+            h = t
+          }
+          val ti = col("datetaken")
+          val taken = if (ti >= 0) c.getLong(ti) else 0L
+          out.add(
+            mapOf(
+              "id" to c.getLong(0).toString(),
+              "path" to path,
+              "name" to (c.getString(2) ?: File(path).name),
+              "size" to c.getLong(3).toDouble(),
+              "date" to (if (taken > 0) taken.toDouble() else c.getLong(col("date_modified")) * 1000.0),
+              "mime" to c.getString(col("mime_type")),
+              "isVideo" to (c.getInt(col("media_type")) == video),
+              "width" to w,
+              "height" to h,
+              "duration" to (if (di >= 0) c.getLong(di) / 1000.0 else 0.0),
+              "kind" to "media"
+            )
+          )
+        } while (out.size < limit && c.moveToNext())
+      }
+    }
+    return mapOf("items" to out, "hasMore" to (offset + limit < total), "total" to total)
+  }
+
   // ---------- previews ----------
 
   fun pdfCount(path: String): Int =

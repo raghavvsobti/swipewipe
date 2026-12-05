@@ -57,10 +57,10 @@ export function dupToItem(f: NativeFile, mode: Mode): Item {
     id: f.id,
     uri: `file://${f.path}`,
     isVideo: !!f.isVideo,
-    width: 0,
-    height: 0,
+    width: f.width ?? 0,
+    height: f.height ?? 0,
     creationTime: f.date,
-    duration: 0,
+    duration: f.duration ?? 0,
     filename: f.name,
     size: f.size,
     mime: f.mime,
@@ -88,6 +88,7 @@ export function filtersFor(mode: Mode): FilterDef[] {
   }
   return [
     { f: { kind: 'recent' }, label: 'Recent', icon: 'time-outline' },
+    { f: { kind: 'largest' }, label: 'Largest', icon: 'resize-outline' },
     { f: { kind: 'oldest' }, label: 'Oldest', icon: 'hourglass-outline' },
     { f: { kind: 'screenshots' }, label: 'Screenshots', icon: 'phone-portrait-outline' },
     { f: { kind: 'videos' }, label: 'Videos', icon: 'videocam-outline' },
@@ -95,6 +96,11 @@ export function filtersFor(mode: Mode): FilterDef[] {
 }
 
 export async function loadPage(mode: Mode, filter: Filter, cursor?: string): Promise<Page> {
+  if (mode === 'photos' && filter.kind === 'largest') {
+    const offset = cursor ? Number(cursor) : 0;
+    const res = await native().mediaBySize(false, offset, 40);
+    return { items: res.items.map((f) => dupToItem(f, 'photos')), cursor: String(offset + 40), hasMore: res.hasMore };
+  }
   if (mode === 'photos') return loadPhotoPage(filter, cursor);
   const offset = cursor ? Number(cursor) : 0;
   const limit = 40;

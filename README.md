@@ -19,6 +19,8 @@ Clean your phone gallery with Tinder-style swipes. Left to wipe, right to keep.
 - Auto-add a category or Favorites to a gallery album as you tag
 - Trash bin: review everything before one batch delete
 - Undo the last 50 swipes
+- Largest-first sort for photos and files
+- Gallery grids keep each photo's shape (masonry), pinch or +/- for 1 to 6 columns
 - Prev and Next buttons to flip through similar shots before you decide
 - Filters: Recent, Oldest, Screenshots, Videos, By month
 - Month list with progress bars
@@ -31,7 +33,7 @@ A Photos / Files switch on the home screen. Files mode swipes through PDFs, Word
 
 ## Duplicates
 
-Finds exact copies (same size, then same bytes: full MD5 up to 20 MB, head + tail + size above that), keeps the oldest, and sends the rest to the trash.
+Finds exact copies (same size, then same bytes: full MD5 up to 20 MB, head + tail + size above that), marks every copy but the oldest, lets you change the marks, then asks for a review before sending them to the trash. One copy per group always stays.
 
 ## Where data lives
 

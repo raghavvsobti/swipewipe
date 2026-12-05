@@ -1,11 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import React from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { GestureDetector, ScrollView, usePinchGesture } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import type { Item } from '../media';
+import { colors, formatDuration } from '../theme';
 import { FileThumb } from './FileView';
-import { colors } from '../theme';
 
 type Props = {
   items: Item[];
@@ -18,12 +22,81 @@ type Props = {
   header?: React.ReactElement;
 };
 
-/** 3-column grid. Long-press starts selecting; then taps add or remove. */
+const COLS_KEY = 'swipewipe:gridcols';
+const MIN_COLS = 1;
+const MAX_COLS = 6;
+const PAD = 10;
+const GAP = 4;
+let savedCols = 3;
+
+/** Height over width, so every tile keeps its own shape and nothing is cropped. */
+function ratio(item: Item): number {
+  if (item.isFile) return 1.3;
+  if (item.width > 0 && item.height > 0) return Math.min(3, Math.max(0.3, item.height / item.width));
+  return 1;
+}
+
+/**
+ * Gallery-style masonry grid. Each tile keeps its photo's orientation.
+ * Pinch in or out to change the number of columns. Long-press to select.
+ * Only tiles near the screen are drawn, so big albums stay smooth.
+ */
 export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum, bottomPad = 24, header }: Props) {
-  const { width } = useWindowDimensions();
-  const gap = 6;
-  const cell = (width - 32 - gap * 2) / 3;
+  const { width, height: screenH } = useWindowDimensions();
+  const [cols, setColsState] = useState(savedCols);
+  const [headerH, setHeaderH] = useState(0);
+  const [scrollY, setScrollY] = useState(0);
+  const lastY = useRef(0);
   const selecting = selected.size > 0;
+
+  useEffect(() => {
+    AsyncStorage.getItem(COLS_KEY)
+      .then((v) => {
+        const n = Number(v);
+        if (n >= MIN_COLS && n <= MAX_COLS) {
+          savedCols = n;
+          setColsState(n);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const setCols = (n: number) => {
+    const c = Math.min(MAX_COLS, Math.max(MIN_COLS, n));
+    if (c === cols) return;
+    Haptics.selectionAsync().catch(() => {});
+    savedCols = c;
+    setColsState(c);
+    AsyncStorage.setItem(COLS_KEY, String(c)).catch(() => {});
+  };
+
+  const colW = (width - PAD * 2 - GAP * (cols - 1)) / cols;
+  const CONTROL_H = 40;
+
+  const layout = useMemo(() => {
+    const colH = Array.from({ length: cols }, () => 0);
+    const pos = items.map((it) => {
+      let c = 0;
+      for (let i = 1; i < cols; i++) if ((colH.at(i) ?? 0) < (colH.at(c) ?? 0)) c = i;
+      const h = colW * ratio(it);
+      const p = { x: PAD + c * (colW + GAP), y: colH.at(c) ?? 0, w: colW, h };
+      colH.splice(c, 1, p.y + h + GAP);
+      return p;
+    });
+    return { pos, total: Math.max(0, ...colH) };
+  }, [items, cols, colW]);
+
+  const top = headerH + CONTROL_H;
+  const from = scrollY - top - screenH;
+  const to = scrollY - top + screenH * 2;
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    if (Math.abs(y - lastY.current) > 120) {
+      lastY.current = y;
+      setScrollY(y);
+    }
+  };
 
   const toggle = (id: string) => {
     const n = new Set(selected);
@@ -32,61 +105,142 @@ export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum
     onSelect(n);
   };
 
+  // Pinch: spread fingers for bigger tiles (fewer columns), pinch for more.
+  const scale = useSharedValue(1);
+  const applyPinch = (s: number) => {
+    if (s > 1.25) setCols(cols - (s > 2 ? 2 : 1));
+    else if (s < 0.8) setCols(cols + (s < 0.5 ? 2 : 1));
+  };
+  const pinch = usePinchGesture({
+    onUpdate: (e) => {
+      'worklet';
+      scale.value = Math.min(1.6, Math.max(0.7, e.scale));
+    },
+    onDeactivate: () => {
+      'worklet';
+      const s = scale.value;
+      scale.value = withTiming(1, { duration: 160 });
+      scheduleOnRN(applyPinch, s);
+    },
+  });
+  const pinchStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
   return (
-    <FlatList
-      data={items}
-      keyExtractor={(i) => i.id}
-      numColumns={3}
-      extraData={selected}
-      ListHeaderComponent={header}
-      columnWrapperStyle={{ gap }}
-      contentContainerStyle={{ paddingHorizontal: 16, gap, paddingBottom: bottomPad }}
-      renderItem={({ item, index }) => {
-        const on = selected.has(item.id);
-        return (
-          <Pressable
-            onPress={() => (selecting ? toggle(item.id) : onOpen(index))}
-            onLongPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-              toggle(item.id);
-            }}
-            delayLongPress={300}
-            style={({ pressed }) => [styles.cell, { width: cell, height: cell, opacity: pressed ? 0.75 : 1 }]}
-          >
-            {item.isFile ? (
-              <FileThumb item={item} />
-            ) : (
-              <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
-            )}
-            {item.isVideo && <Ionicons name="play-circle" size={22} color="#fff" style={styles.play} />}
-            {trashIds?.has(item.id) && (
-              <View style={styles.trashed}>
-                <Ionicons name="trash" size={18} color="#fff" />
-                <Text style={styles.trashedText}>In trash</Text>
-              </View>
-            )}
-            {inAlbum?.(item.id) && (
-              <View style={styles.inAlbum}>
-                <Ionicons name="folder" size={11} color={colors.keep} />
-              </View>
-            )}
-            {selecting && (
-              <View style={[styles.selectRing, on && styles.selectOn]}>
-                <View style={[styles.check, on && styles.checkOn]}>
-                  {on && <Ionicons name="checkmark" size={14} color="#fff" />}
-                </View>
-              </View>
-            )}
-          </Pressable>
-        );
-      }}
-    />
+    <GestureDetector gesture={pinch}>
+      <Animated.View style={[{ flex: 1 }, pinchStyle]}>
+        <ScrollView simultaneousWith={pinch} onScroll={onScroll} scrollEventThrottle={64} contentContainerStyle={{ paddingBottom: bottomPad }}>
+          <View onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)} style={{ paddingHorizontal: 16 }}>
+            {header}
+          </View>
+          <View style={[styles.control, { height: CONTROL_H }]}>
+            <Text style={styles.controlText}>{items.length} items · pinch to resize</Text>
+            <View style={styles.stepper}>
+              <Pressable onPress={() => setCols(cols + 1)} hitSlop={8} style={styles.stepBtn} disabled={cols >= MAX_COLS}>
+                <Ionicons name="remove" size={16} color={cols >= MAX_COLS ? colors.border : colors.text} />
+              </Pressable>
+              <Ionicons name="grid-outline" size={14} color={colors.muted} />
+              <Text style={styles.stepNum}>{cols}</Text>
+              <Pressable onPress={() => setCols(cols - 1)} hitSlop={8} style={styles.stepBtn} disabled={cols <= MIN_COLS}>
+                <Ionicons name="add" size={16} color={cols <= MIN_COLS ? colors.border : colors.text} />
+              </Pressable>
+            </View>
+          </View>
+          <View style={{ height: layout.total }}>
+            {items.map((item, index) => {
+              const p = layout.pos.at(index);
+              if (!p || p.y + p.h < from || p.y > to) return null;
+              const on = selected.has(item.id);
+              const known = item.isFile || (item.width > 0 && item.height > 0);
+              const radius = cols >= 5 ? 6 : 12;
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => (selecting ? toggle(item.id) : onOpen(index))}
+                  onLongPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                    toggle(item.id);
+                  }}
+                  delayLongPress={300}
+                  style={({ pressed }) => [
+                    styles.cell,
+                    { left: p.x, top: p.y, width: p.w, height: p.h, opacity: pressed ? 0.75 : 1, borderRadius: radius },
+                  ]}
+                >
+                  {item.isFile ? (
+                    <FileThumb item={item} />
+                  ) : (
+                    <Image
+                      source={{ uri: item.uri }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit={known ? 'cover' : 'contain'}
+                      recyclingKey={item.id}
+                      transition={120}
+                    />
+                  )}
+                  {item.isVideo && (
+                    <View style={styles.video}>
+                      <Ionicons name="play" size={10} color="#fff" />
+                      {cols <= 4 && <Text style={styles.videoText}>{formatDuration(item.duration)}</Text>}
+                    </View>
+                  )}
+                  {trashIds?.has(item.id) && (
+                    <View style={styles.trashed}>
+                      <Ionicons name="trash" size={18} color="#fff" />
+                      {cols <= 4 && <Text style={styles.trashedText}>In trash</Text>}
+                    </View>
+                  )}
+                  {inAlbum?.(item.id) && (
+                    <View style={styles.inAlbum}>
+                      <Ionicons name="folder" size={11} color={colors.keep} />
+                    </View>
+                  )}
+                  {selecting && (
+                    <View style={[styles.selectRing, on && styles.selectOn, { borderRadius: radius }]}>
+                      <View style={[styles.check, on && styles.checkOn]}>
+                        {on && <Ionicons name="checkmark" size={14} color="#fff" />}
+                      </View>
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </ScrollView>
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
 const styles = StyleSheet.create({
-  cell: { borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surface },
-  play: { position: 'absolute', top: 6, right: 6 },
+  control: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
+  controlText: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 6,
+    height: 30,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  stepBtn: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  stepNum: { color: colors.text, fontWeight: '800', fontSize: 13, minWidth: 10, textAlign: 'center' },
+  cell: { position: 'absolute', overflow: 'hidden', backgroundColor: colors.surface },
+  video: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  videoText: { color: '#fff', fontSize: 10, fontWeight: '700' },
   trashed: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: 'rgba(255,46,99,0.45)', alignItems: 'center', justifyContent: 'center', gap: 2,
@@ -96,7 +250,7 @@ const styles = StyleSheet.create({
     position: 'absolute', bottom: 6, left: 6, width: 20, height: 20, borderRadius: 10,
     backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center',
   },
-  selectRing: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 14 },
+  selectRing: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   selectOn: { borderWidth: 3, borderColor: colors.accent, backgroundColor: 'rgba(123,97,255,0.25)' },
   check: {
     position: 'absolute', top: 6, left: 6, width: 22, height: 22, borderRadius: 11,

@@ -88,6 +88,10 @@ class SwipeWipeMediaModule : Module() {
       withContext(Dispatchers.IO) { FileOps.query(context, kinds, sort, offset, limit, from, to, folder) }
     }
 
+    AsyncFunction("mediaBySize") Coroutine { onlyVideo: Boolean, offset: Int, limit: Int ->
+      withContext(Dispatchers.IO) { FileOps.mediaBySize(context, onlyVideo, offset, limit) }
+    }
+
     AsyncFunction("fileDates") Coroutine { ->
       withContext(Dispatchers.IO) { FileOps.dates(context) }
     }

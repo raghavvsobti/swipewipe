@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FileThumb } from '../components/FileView';
 import { GradientButton, tap } from '../components/ui';
@@ -13,7 +13,7 @@ import { findDuplicates } from '../source';
 import { useStore } from '../store';
 import { colors, formatBytes, formatDate, gradients } from '../theme';
 
-type Group = { items: Item[]; keep: string };
+type Group = { items: Item[] };
 
 /** Finds exact copies (same bytes), keeps one per group, sends the rest to the trash. */
 export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTrash: () => void }) {
@@ -25,6 +25,9 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
   const [progress, setProgress] = useState<{ done: number; total: number }>({ done: 0, total: 0 });
   const [error, setError] = useState('');
   const [view, setView] = useState<{ items: Item[]; index: number } | null>(null);
+  const [marked, setMarked] = useState<Set<string>>(new Set());
+  const [confirm, setConfirm] = useState(false);
+  const [note, setNote] = useState('');
 
   const scan = async () => {
     setScanning(true);
@@ -32,8 +35,9 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
     setGroups(null);
     try {
       const found = await findDuplicates(mode, (done, total) => setProgress({ done, total }));
-      // Keep the oldest copy by default; it is usually the original.
-      setGroups(found.map((items) => ({ items, keep: items[0].id })));
+      // Mark every copy but the oldest; the oldest is usually the original.
+      setGroups(found.map((items) => ({ items })));
+      setMarked(new Set(found.flatMap((g) => g.slice(1).map((i) => i.id))));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Scan failed');
@@ -46,23 +50,33 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
     () => (groups ?? []).map((g) => ({ ...g, items: g.items.filter((i) => !store.trashIds.has(i.id)) })).filter((g) => g.items.length > 1),
     [groups, store.trashIds],
   );
-  const extras = live.flatMap((g) => g.items.filter((i) => i.id !== g.keep));
+  const extras = live.flatMap((g) => g.items.filter((i) => marked.has(i.id)));
   const wasted = extras.reduce((a, i) => a + i.size, 0);
+  const allExtras = live.flatMap((g) => g.items.slice(1).map((i) => i.id));
 
   const wipeExtras = () => {
     if (!extras.length) return;
     store.trashMany(extras);
+    setConfirm(false);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
     openTrash();
   };
 
-  const setKeep = (gi: number, id: string) => {
+  const toggle = (g: Group, id: string) => {
     tap();
-    setGroups((gs) => {
-      if (!gs) return gs;
-      const target = live.at(gi);
-      return gs.map((g) => (target && g.items.at(0)?.id === target.items.at(0)?.id ? { ...g, keep: id } : g));
-    });
+    const n = new Set(marked);
+    if (n.has(id)) n.delete(id);
+    else {
+      // Never let a whole group go: one copy always stays.
+      const left = g.items.filter((i) => i.id !== id && !n.has(i.id));
+      if (!left.length) {
+        setNote('Keep at least one copy in each group.');
+        return;
+      }
+      n.add(id);
+    }
+    setNote('');
+    setMarked(n);
   };
 
   return (
@@ -111,23 +125,36 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
           <Text style={styles.summary}>
             {live.length} groups · {extras.length} extra copies · {formatBytes(wasted)} to free
           </Text>
-          <Text style={styles.tip}>Tap a copy to keep it instead. Long-press to preview.</Text>
+          <View style={styles.selRow}>
+            <Text style={styles.tip}>Tap to mark or unmark. Long-press to preview.</Text>
+            <Pressable
+              onPress={() => {
+                tap();
+                setMarked(marked.size ? new Set() : new Set(allExtras));
+              }}
+              hitSlop={8}
+            >
+              <Text style={styles.selAll}>{marked.size ? 'Unmark all' : 'Mark all extras'}</Text>
+            </Pressable>
+          </View>
+          {!!note && <Text style={styles.note}>{note}</Text>}
           <FlatList
             data={live}
             keyExtractor={(g) => g.items.at(0)?.id ?? ''}
             contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 120 }}
-            renderItem={({ item: g, index: gi }) => (
+            extraData={marked}
+            renderItem={({ item: g }) => (
               <View style={styles.group}>
                 <Text style={styles.groupHead}>
                   {g.items.length} copies · {formatBytes(g.items.at(0)?.size ?? 0)} each
                 </Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
                   {g.items.map((it, i) => {
-                    const keep = it.id === g.keep;
+                    const keep = !marked.has(it.id);
                     return (
                       <Pressable
                         key={it.id}
-                        onPress={() => setKeep(gi, it.id)}
+                        onPress={() => toggle(g, it.id)}
                         onLongPress={() => setView({ items: g.items, index: i })}
                         style={[styles.copy, keep ? styles.keep : styles.drop]}
                       >
@@ -152,14 +179,47 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
           />
           <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
             <GradientButton
-              label={`Send ${extras.length} copies to trash · ${formatBytes(wasted)}`}
-              icon="trash"
+              label={extras.length ? `Review ${extras.length} marked · ${formatBytes(wasted)}` : 'Nothing marked'}
+              icon="checkmark-done"
               colorsList={gradients.del}
-              onPress={wipeExtras}
+              disabled={!extras.length}
+              onPress={() => setConfirm(true)}
             />
           </View>
         </>
       )}
+
+      <Modal visible={confirm} transparent animationType="fade" onRequestClose={() => setConfirm(false)} statusBarTranslucent>
+        <Pressable style={styles.scrim} onPress={() => setConfirm(false)} />
+        <View style={styles.sheetWrap} pointerEvents="box-none">
+          <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+            <Text style={styles.sheetTitle}>Send {extras.length} copies to trash?</Text>
+            <Text style={styles.sheetSub}>
+              Frees {formatBytes(wasted)}. Each group keeps at least one copy. You can still restore them from the trash.
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 12 }}>
+              {extras.slice(0, 40).map((it) => (
+                <View key={it.id} style={styles.mini}>
+                  {mode === 'files' ? (
+                    <FileThumb item={it} />
+                  ) : (
+                    <Image source={{ uri: it.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  )}
+                </View>
+              ))}
+              {extras.length > 40 && (
+                <View style={[styles.mini, { alignItems: 'center', justifyContent: 'center' }]}>
+                  <Text style={styles.more}>+{extras.length - 40}</Text>
+                </View>
+              )}
+            </ScrollView>
+            <GradientButton label="Send to trash" icon="trash" colorsList={gradients.del} onPress={wipeExtras} />
+            <Pressable onPress={() => setConfirm(false)} style={styles.cancel}>
+              <Text style={styles.cancelText}>Go back and check</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       <Viewer items={view?.items ?? []} index={view ? view.index : null} onClose={() => setView(null)} />
     </View>
@@ -188,5 +248,24 @@ const styles = StyleSheet.create({
   badgeText: { color: '#07070D', fontSize: 10, fontWeight: '900' },
   copyName: { color: colors.text, fontSize: 11, fontWeight: '700', marginTop: 6, paddingHorizontal: 2 },
   copyMeta: { color: colors.muted, fontSize: 10, paddingHorizontal: 2, marginBottom: 2 },
+  selRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 16 },
+  selAll: { color: colors.accent, fontWeight: '800', fontSize: 13 },
+  note: { color: colors.gold, fontSize: 12, paddingHorizontal: 16, marginTop: 4 },
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
+  sheetWrap: { flex: 1, justifyContent: 'flex-end' },
+  sheet: {
+    backgroundColor: colors.bg2,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  sheetTitle: { color: colors.text, fontSize: 20, fontWeight: '900' },
+  sheetSub: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 6 },
+  mini: { width: 64, height: 64, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.surface2 },
+  more: { color: colors.text, fontWeight: '800' },
+  cancel: { height: 48, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  cancelText: { color: colors.text, fontWeight: '800' },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 14, backgroundColor: 'rgba(7,7,13,0.94)' },
 });

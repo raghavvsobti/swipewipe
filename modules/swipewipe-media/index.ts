@@ -9,6 +9,9 @@ export type NativeFile = {
   mime: string | null;
   kind: string;
   isVideo?: boolean;
+  width?: number;
+  height?: number;
+  duration?: number;
 };
 
 export type NativeFolder = { id: string; path: string; title: string; count: number };
@@ -33,6 +36,7 @@ type SwipeWipeMediaModule = {
     to: number | null,
     folder: string | null,
   ): Promise<{ items: NativeFile[]; hasMore: boolean; total: number }>;
+  mediaBySize(onlyVideo: boolean, offset: number, limit: number): Promise<{ items: NativeFile[]; hasMore: boolean; total: number }>;
   fileDates(): Promise<{ id: string; date: number }[]>;
   fileFolders(): Promise<NativeFolder[]>;
   moveFiles(paths: string[], folder: string): Promise<Record<string, string>>;
