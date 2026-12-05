@@ -33,6 +33,40 @@ const MODES: { id: Mode; label: string; icon: keyof typeof Ionicons.glyphMap }[]
   { id: 'apps', label: 'Apps', icon: 'apps' },
 ];
 
+function ToolPill({
+  icon,
+  label,
+  color,
+  onPress,
+  badge,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  color: string;
+  onPress: () => void;
+  badge?: number;
+}) {
+  return (
+    <Pressable
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.pill, { borderColor: color, opacity: pressed ? 0.7 : 1 }]}
+    >
+      <Ionicons name={icon} size={17} color={color} />
+      <Text style={styles.pillText} numberOfLines={1}>
+        {label}
+      </Text>
+      {!!badge && (
+        <View style={[styles.pillBadge, { backgroundColor: color }]}>
+          <Text style={styles.pillBadgeText}>{badge > 99 ? '99+' : badge}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
 const dirFor: Record<Action, Dir> = { trash: 'left', keep: 'right', tag: 'right', album: 'right', fav: 'up' };
 
 export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, openDupes, openProgress, openSettings, setMode }: Props) {
@@ -247,22 +281,25 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         <RoundButton icon="settings-outline" size={40} color={colors.muted} onPress={() => { tap(); openSettings(); }} />
       </View>
 
+      {(config.filesMode || config.appsMode) && (
+        <View style={styles.modeRow}>
+          {MODES.filter((m) => (m.id === 'files' ? config.filesMode : m.id === 'apps' ? config.appsMode : true)).map((m) => (
+            <Pressable key={m.id} onPress={() => { tap(); setMode(m.id); }} style={[styles.modeBtn, mode === m.id && styles.modeOn]}>
+              <Ionicons name={m.icon} size={15} color={mode === m.id ? '#fff' : colors.muted} />
+              <Text style={[styles.modeText, mode === m.id && { color: '#fff' }]} numberOfLines={1}>
+                {m.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
       <View style={styles.toolRow}>
-        {config.filesMode || config.appsMode ? (
-          <View style={styles.modeRow}>
-            {MODES.filter((m) => (m.id === 'files' ? config.filesMode : m.id === 'apps' ? config.appsMode : true)).map((m) => (
-              <Pressable key={m.id} onPress={() => { tap(); setMode(m.id); }} style={[styles.modeBtn, mode === m.id && styles.modeOn]}>
-                <Ionicons name={m.icon} size={14} color={mode === m.id ? '#fff' : colors.muted} />
-                <Text style={[styles.modeText, mode === m.id && { color: '#fff' }]}>{m.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : (
-          <View style={{ flex: 1 }} />
+        {config.duplicates && mode !== 'apps' && (
+          <ToolPill icon="copy-outline" label="Duplicates" color={colors.keep2} onPress={openDupes} />
         )}
-        {config.duplicates && mode !== 'apps' && <RoundButton icon="copy-outline" size={42} color={colors.keep2} onPress={() => { tap(); openDupes(); }} />}
-        <RoundButton icon="albums-outline" size={42} color={colors.gold} onPress={() => { tap(); openLibrary(); }} badge={store.favorites.length} badgeColor={colors.gold} />
-        <RoundButton icon="trash-outline" size={42} color={colors.del} onPress={() => { tap(); openTrash(); }} badge={store.trash.length} />
+        <ToolPill icon="albums-outline" label="Library" color={colors.gold} onPress={openLibrary} badge={store.favorites.length} />
+        <ToolPill icon="trash-outline" label="Trash" color={colors.del} onPress={openTrash} badge={store.trash.length} />
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flexGrow: 0 }}>
@@ -367,9 +404,24 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  toolRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginTop: 12 },
-  modeRow: {
+  toolRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginTop: 10 },
+  pill: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    backgroundColor: colors.surface,
+  },
+  pillText: { color: colors.text, fontWeight: '800', fontSize: 13 },
+  pillBadge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  pillBadgeText: { color: '#07070D', fontSize: 11, fontWeight: '900' },
+  modeRow: {
+    marginHorizontal: 20,
+    marginTop: 12,
     flexDirection: 'row',
     padding: 4,
     borderRadius: 14,
@@ -377,13 +429,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  modeBtn: { flex: 1, flexDirection: 'row', gap: 6, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  modeBtn: { flex: 1, flexDirection: 'row', gap: 6, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   modeOn: { backgroundColor: colors.accent },
-  modeText: { color: colors.muted, fontWeight: '800', fontSize: 13 },
+  modeText: { color: colors.muted, fontWeight: '800', fontSize: 14, flexShrink: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12 },
   logo: { color: colors.text, fontSize: 30, fontWeight: '900', letterSpacing: -1 },
   sub: { color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 2 },
-  chips: { gap: 8, paddingHorizontal: 20, paddingVertical: 14 },
+  chips: { gap: 8, paddingHorizontal: 20, paddingVertical: 10 },
   deck: { flex: 1, marginHorizontal: 16, marginBottom: 12 },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 20, marginBottom: 12 },
   navBtn: {
