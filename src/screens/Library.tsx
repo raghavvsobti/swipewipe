@@ -27,7 +27,7 @@ import { colors } from '../theme';
 const FAV = FAV_LIST;
 type Section = 'lists' | 'albums';
 
-export function Library({ onBack }: { onBack: () => void }) {
+export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?: (list: string) => void }) {
   const insets = useSafeAreaInsets();
   const store = useStore();
   const [section, setSection] = useState<Section>('lists');
@@ -496,6 +496,15 @@ export function Library({ onBack }: { onBack: () => void }) {
                   </View>
                 )}
                 {status}
+                {onRethink && data.length > 0 && (
+                  <Pressable onPress={() => { tap(); onRethink(tab); }} style={styles.rethinkBtn}>
+                    <Ionicons name="refresh-circle" size={18} color={colors.gold} />
+                    <Text style={styles.rethinkBtnText}>
+                      Rethink {tab === FAV ? 'Favorites' : tab} ({data.length})
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+                  </Pressable>
+                )}
                 {data.length === 0 && (
                   <View style={styles.center}>
                     <Text style={{ fontSize: 56 }}>{tab === FAV ? '⭐' : '🗂️'}</Text>
@@ -660,6 +669,18 @@ const styles = StyleSheet.create({
   segOn: { backgroundColor: colors.accent },
   segText: { color: colors.muted, fontWeight: '800', fontSize: 14 },
   tabs: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
+  rethinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    marginBottom: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,209,102,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,209,102,0.4)',
+  },
+  rethinkBtnText: { flex: 1, color: colors.text, fontWeight: '800' },
   autoRow: {
     flexDirection: 'row',
     alignItems: 'center',

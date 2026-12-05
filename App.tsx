@@ -157,7 +157,15 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
         />
       )}
       {screen === 'trash' && <Trash onBack={() => setScreen('home')} />}
-      {screen === 'library' && <Library onBack={() => setScreen('home')} />}
+      {screen === 'library' && (
+        <Library
+          onBack={() => setScreen('home')}
+          onRethink={(list) => {
+            setFilter({ kind: 'rethink', cat: list });
+            setScreen('home');
+          }}
+        />
+      )}
       {screen === 'progress' && <Progress onBack={() => setScreen('home')} />}
       {screen === 'settings' && <Settings onBack={() => setScreen('home')} />}
       {screen === 'dupes' && <Duplicates onBack={() => setScreen('home')} openTrash={() => setScreen('trash')} />}

@@ -52,6 +52,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
   const store = useStore();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [confirmFresh, setConfirmFresh] = useState(false);
 
   const toggleReminders = async (on: boolean) => {
     tap();
@@ -178,6 +179,26 @@ export function Settings({ onBack }: { onBack: () => void }) {
               <Row icon="git-merge" label="Merge duplicate albums" note="Albums with the same name become one. Android asks once per album.">
                 {busy && <ActivityIndicator color={colors.accent} />}
               </Row>
+            </Pressable>
+            <View style={styles.sep} />
+            <Pressable
+              onPress={() => {
+                tap();
+                if (!confirmFresh) {
+                  setConfirmFresh(true);
+                  setMsg('Tap "Start fresh" again to confirm.');
+                  return;
+                }
+                store.resetKept();
+                setConfirmFresh(false);
+                setMsg('Done. Everything you kept shows up in the deck again. Categories and favorites stay.');
+              }}
+            >
+              <Row
+                icon="refresh-circle"
+                label={confirmFresh ? 'Tap again to start fresh' : 'Start fresh'}
+                note="Show every kept item in the deck again, for this mode. Lists and favorites stay."
+              />
             </Pressable>
             <View style={styles.sep} />
             <Pressable onPress={() => { tap(); reset(); setMsg('All settings are back to default.'); }}>

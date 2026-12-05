@@ -37,6 +37,7 @@ export type Filter =
   | { kind: 'videos' }
   | { kind: 'largest' }
   | { kind: 'unused' }
+  | { kind: 'rethink'; cat?: string }
   | { kind: 'type'; type: string }
   | { kind: 'month'; key: string };
 

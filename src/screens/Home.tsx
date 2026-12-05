@@ -92,11 +92,23 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     getAlbumTitles().then(setTitles);
   }, []);
 
+  // Rethink: walk back through kept items. Only the trash and what you just re-decided are hidden.
+  const rethink = filter.kind === 'rethink';
+  const rethinkCat = filter.kind === 'rethink' ? filter.cat : undefined;
+  const [reviewed, setReviewed] = useState<Set<string>>(new Set());
+  useEffect(() => setReviewed(new Set()), [filter]);
+  const listsRef = useRef({ favorites: store.favorites, tagged: store.tagged });
+  listsRef.current = { favorites: store.favorites, tagged: store.tagged };
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
+  const keptRef = useRef(store.kept);
+  keptRef.current = store.kept;
+
   const excluded = useMemo(() => {
-    const s = new Set(store.kept);
+    const s = new Set(rethink ? reviewed : store.kept);
     store.trash.forEach((t) => s.add(t.id));
     return s;
-  }, [store.kept, store.trash]);
+  }, [store.kept, store.trash, rethink, reviewed]);
   const excludedRef = useRef(excluded);
   excludedRef.current = excluded;
 
@@ -115,12 +127,20 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     const gen = p.gen;
     try {
       let added: Item[] = [];
+      if (filter.kind === 'rethink' && filter.cat) {
+        // A single list: its items are already known.
+        const list = filter.cat === FAV_LIST ? listsRef.current.favorites : listsRef.current.tagged[filter.cat] ?? [];
+        added = list.filter((it) => !excludedRef.current.has(it.id));
+        p.hasMore = false;
+      }
       for (let i = 0; i < 20 && added.length < 8 && p.hasMore; i++) {
-        const res = await loadPage(mode, filter, p.cursor);
+        const res = await loadPage(mode, filter.kind === 'rethink' ? { kind: 'recent' } : filter, p.cursor);
         if (gen !== page.current.gen) return;
         p.cursor = res.cursor;
         p.hasMore = res.hasMore && !!res.cursor;
-        added = added.concat(res.items.filter((it) => !excludedRef.current.has(it.id)));
+        added = added.concat(
+          res.items.filter((it) => !excludedRef.current.has(it.id) && (filter.kind !== 'rethink' || keptRef.current.has(it.id))),
+        );
       }
       setQueue((q) => {
         const ids = new Set(q.map((x) => x.id));
@@ -135,6 +155,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       }
     }
   }, [filter, mode]);
+
 
   useEffect(() => {
     if (!store.ready) return;
@@ -166,6 +187,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       else if (action === 'fav') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       store.apply(item, action, p?.cats);
+      if (filterRef.current.kind === 'rethink') setReviewed((r) => new Set(r).add(item.id));
       // A list with "auto album" on also moves the photo into its gallery album.
       // A photo sits in one gallery album only, so the first such list wins.
       const lists = action === 'fav' ? [FAV_LIST] : action === 'tag' ? p?.cats ?? [] : [];
@@ -199,6 +221,11 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     if (!last) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setEntering({ id: last.item.id, dir: dirFor[last.action] });
+    setReviewed((r) => {
+      const n = new Set(r);
+      n.delete(last.item.id);
+      return n;
+    });
     setOffset(0);
     setQueue((q) => [last.item, ...q.filter((x) => x.id !== last.item.id)]);
   };
@@ -312,7 +339,25 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
           active={filter.kind === 'month'}
           onPress={openMonths}
         />
+        <Chip
+          label={rethinkCat ? `Rethink: ${rethinkCat === FAV_LIST ? 'Favorites' : rethinkCat}` : 'Rethink kept'}
+          icon="refresh-circle-outline"
+          active={rethink}
+          onPress={() => setFilter({ kind: 'rethink' })}
+        />
       </ScrollView>
+
+      {rethink && (
+        <View style={styles.rethinkBar}>
+          <Ionicons name="refresh-circle" size={18} color={colors.gold} />
+          <Text style={styles.rethinkText} numberOfLines={1}>
+            Rethinking {rethinkCat ? (rethinkCat === FAV_LIST ? 'Favorites' : rethinkCat) : 'everything you kept'} · {reviewed.size} done
+          </Text>
+          <Pressable onPress={() => { tap(); setFilter({ kind: 'recent' }); }} hitSlop={10}>
+            <Text style={styles.rethinkExit}>Exit</Text>
+          </Pressable>
+        </View>
+      )}
 
       <View style={styles.deck}>
         {loading && !top3.length ? (
@@ -323,7 +368,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         ) : !top3.length ? (
           <View style={styles.center}>
             <Text style={styles.emptyEmoji}>✨</Text>
-            <Text style={styles.emptyTitle}>All clean here</Text>
+            <Text style={styles.emptyTitle}>{rethink ? 'All rethought' : 'All clean here'}</Text>
             <Text style={styles.emptySub}>
               {store.trash.length
                 ? `${store.trash.length} items wait in the trash. Empty it to free ${formatBytes(trashBytes)}.`
@@ -419,6 +464,21 @@ const styles = StyleSheet.create({
   pillText: { color: colors.text, fontWeight: '800', fontSize: 13 },
   pillBadge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   pillBadgeText: { color: '#07070D', fontSize: 11, fontWeight: '900' },
+  rethinkBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 20,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,209,102,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,209,102,0.4)',
+  },
+  rethinkText: { flex: 1, color: colors.text, fontWeight: '700', fontSize: 13 },
+  rethinkExit: { color: colors.gold, fontWeight: '900' },
   modeRow: {
     marginHorizontal: 20,
     marginTop: 12,

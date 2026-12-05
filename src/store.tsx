@@ -45,6 +45,7 @@ type Store = {
   markSynced: (list: string | null, albumName: string, ids: string[], moved: Moved) => void;
   markListDone: (list: string, ids: string[]) => void;
   remap: (moved: Moved) => void;
+  resetKept: () => void;
   trashMany: (items: Item[]) => void;
   restoreMany: (ids: string[]) => void;
   tagMany: (items: Item[], cats: string[]) => void;
@@ -343,6 +344,13 @@ export function StoreProvider({
     setMovedTo((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [swap(k), v])));
   }, []);
 
+  /** Start fresh: every kept item shows up in the normal deck again. Lists stay. */
+  const resetKept = useCallback(() => {
+    setKept(new Set());
+    history.current = [];
+    setHistLen(0);
+  }, []);
+
   const setAutoAlbum = useCallback((list: string, on: boolean) => setAutoAlbumState((a) => ({ ...a, [list]: on })), []);
   const touchCat = useCallback((name: string) => setRecentCats((r) => bump(r, name)), []);
   const touchAlbum = useCallback((title: string) => setRecentAlbums((r) => bump(r, title)), []);
@@ -379,11 +387,11 @@ export function StoreProvider({
     () => ({
       ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, canUndo: histLen > 0,
       restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
-      synced, movedTo, markSynced, remap, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum,
+      synced, movedTo, markSynced, remap, resetKept, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum,
     }),
     [ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, histLen,
       restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
-      synced, movedTo, markSynced, remap, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum],
+      synced, movedTo, markSynced, remap, resetKept, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

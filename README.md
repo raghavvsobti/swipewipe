@@ -19,6 +19,7 @@ Clean your phone gallery with Tinder-style swipes. Left to wipe, right to keep.
 - Auto-add a category or Favorites to a gallery album as you tag
 - Trash bin: review everything before one batch delete
 - Undo the last 50 swipes
+- Rethink: swipe through everything you kept (or one category / Favorites) again; Start fresh in Settings shows all kept items in the deck again
 - Largest-first sort for photos and files
 - Gallery grids keep each photo's shape (masonry), pinch or +/- for 1 to 6 columns
 - Prev and Next buttons to flip through similar shots before you decide
