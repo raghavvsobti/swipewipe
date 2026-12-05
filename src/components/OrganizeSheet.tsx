@@ -43,6 +43,8 @@ function recentFirst<T>(list: T[], name: (x: T) => string, recent: string[]): T[
   return [...list].sort((a, b) => (rank.get(name(a)) ?? 1e6) - (rank.get(name(b)) ?? 1e6));
 }
 
+let lastTab: 'cats' | 'albums' = 'cats';
+
 export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: Props) {
   const bulk = (count ?? 0) > 0;
   const insets = useSafeAreaInsets();
@@ -53,6 +55,12 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
   const files = mode === 'files';
   const apps = mode === 'apps';
   const [q, setQ] = useState('');
+  const [tab, setTabState] = useState<'cats' | 'albums'>(lastTab);
+  const setTab = (t: 'cats' | 'albums') => {
+    lastTab = t;
+    setTabState(t);
+  };
+  const showAlbums = !apps && tab === 'albums';
   const [picked, setPicked] = useState<string[]>([]);
   const [newCat, setNewCat] = useState('');
   const [newAlbum, setNewAlbum] = useState('');
@@ -114,7 +122,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
               <TextInput
                 value={q}
                 onChangeText={setQ}
-                placeholder={apps ? 'Search categories' : files ? 'Search categories and folders' : 'Search categories and albums'}
+                placeholder={showAlbums ? (files ? 'Search folders' : 'Search albums') : 'Search categories'}
                 placeholderTextColor={colors.muted}
                 style={styles.searchInput}
               />
@@ -149,6 +157,25 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
             </View>
             )}
 
+            {!apps && (
+              <View style={styles.tabs}>
+                {(['cats', 'albums'] as const).map((t) => (
+                  <Pressable key={t} onPress={() => { tap(); setTab(t); }} style={[styles.tab, tab === t && styles.tabOn]}>
+                    <Ionicons
+                      name={t === 'cats' ? 'pricetags' : files ? 'folder' : 'images'}
+                      size={15}
+                      color={tab === t ? '#fff' : colors.muted}
+                    />
+                    <Text style={[styles.tabText, tab === t && { color: '#fff' }]}>
+                      {t === 'cats' ? `Categories${picked.length ? ` · ${picked.length}` : ''}` : files ? 'Folders' : 'Phone albums'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+
+            {!showAlbums && (
+            <>
             <Text style={styles.section}>CATEGORIES · PICK ONE OR MORE</Text>
             <View style={styles.wrapRow}>
               {cats.map((c) => {
@@ -207,8 +234,10 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
                 {picked.length ? `Save to ${picked.length} ${picked.length === 1 ? 'category' : 'categories'}` : 'Pick a category'}
               </Text>
             </Pressable>
+            </>
+            )}
 
-            {!apps && (
+            {showAlbums && (
             <>
             <Text style={styles.section}>{files ? 'MOVE TO FOLDER' : 'MOVE TO PHONE ALBUM'}</Text>
             {sortedAlbums === null || busy ? (
@@ -293,6 +322,18 @@ const styles = StyleSheet.create({
   grabber: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.border, alignSelf: 'center', marginBottom: 14 },
   title: { color: colors.text, fontSize: 24, fontWeight: '900' },
   sub: { color: colors.muted, fontSize: 13, marginTop: 4 },
+  tabs: {
+    flexDirection: 'row',
+    marginTop: 16,
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  tab: { flex: 1, flexDirection: 'row', gap: 6, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  tabOn: { backgroundColor: colors.accent },
+  tabText: { color: colors.muted, fontWeight: '800', fontSize: 14 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
