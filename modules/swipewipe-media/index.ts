@@ -24,6 +24,19 @@ export type NativeApp = {
   lastUsed: number;
 };
 
+export type NativeAudio = {
+  id: string;
+  path: string;
+  name: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  size: number;
+  date: number;
+  mime: string | null;
+};
+
 export type NativeFolder = { id: string; path: string; title: string; count: number };
 
 export type OfficeText =
@@ -77,6 +90,19 @@ type SwipeWipeMediaModule = {
   openUsageAccess(): Promise<void>;
   isInstalled(pkg: string): Promise<boolean>;
   uninstallApp(pkg: string): Promise<boolean>;
+  moveGroups(ids: string[], folders: string[]): Promise<number>;
+  queryAudio(
+    filter: string,
+    sort: string,
+    offset: number,
+    limit: number,
+    from: number | null,
+    to: number | null,
+  ): Promise<{ items: NativeAudio[]; hasMore: boolean; total: number }>;
+  audioDates(): Promise<{ id: string; date: number }[]>;
+  audioFolders(): Promise<NativeFolder[]>;
+  audioArt(id: string, size: number): Promise<string | null>;
+  deleteMedia(ids: string[]): Promise<number>;
   thumb(id: string, path: string, isVideo: boolean, size: number): Promise<string | null>;
   rkRead(key: string): Promise<string | null>;
   mediaPaths(ids: string[]): Promise<Record<string, { path: string; size: number }>>;
@@ -90,7 +116,7 @@ type SwipeWipeMediaModule = {
   pdfPage(path: string, page: number, width: number): Promise<{ uri: string; width: number; height: number; count: number }>;
   readText(path: string, maxBytes: number): Promise<string>;
   officeText(path: string): Promise<OfficeText>;
-  findDuplicates(media: boolean): Promise<NativeFile[][]>;
+  findDuplicates(kind: 'media' | 'files' | 'audio'): Promise<NativeFile[][]>;
   addListener(event: 'onScanProgress', cb: (e: { done: number; total: number }) => void): EventSubscription;
 };
 

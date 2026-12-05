@@ -52,7 +52,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
   const store = useStore();
   const [albums, setAlbums] = useState<Album[] | null>(null);
   const mode = useMode();
-  const files = mode === 'files';
+  const files = mode === 'files' || mode === 'audio';
   const apps = mode === 'apps';
   const [q, setQ] = useState('');
   const [tab, setTabState] = useState<'cats' | 'albums'>(lastTab);

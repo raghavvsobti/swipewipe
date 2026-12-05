@@ -52,6 +52,18 @@ class UninstallContract : AppContextActivityResultContract<UninstallInput, Boole
     resultCode == Activity.RESULT_OK
 }
 
+class DeleteRequestContract : AppContextActivityResultContract<WriteInput, Boolean> {
+  override fun createIntent(context: Context, input: WriteInput): Intent {
+    val uris = input.uris.map { Uri.parse(it) }
+    val request = MediaStore.createDeleteRequest(context.contentResolver, uris)
+    val senderRequest = IntentSenderRequest.Builder(request.intentSender).build()
+    return Intent(ACTION_INTENT_SENDER_REQUEST).putExtra(EXTRA_INTENT_SENDER_REQUEST, senderRequest)
+  }
+
+  override fun parseResult(input: WriteInput, resultCode: Int, intent: Intent?): Boolean =
+    resultCode == Activity.RESULT_OK
+}
+
 class DeniedException : CodedException("ERR_DENIED", "User did not grant write access", null)
 class UnsupportedException : CodedException("ERR_UNSUPPORTED", "Needs Android 11 or newer", null)
 
@@ -63,6 +75,7 @@ class UnsupportedException : CodedException("ERR_UNSUPPORTED", "Needs Android 11
 class SwipeWipeMediaModule : Module() {
   private var writeLauncher: AppContextActivityResultLauncher<WriteInput, Boolean>? = null
   private var uninstallLauncher: AppContextActivityResultLauncher<UninstallInput, Boolean>? = null
+  private var deleteLauncher: AppContextActivityResultLauncher<WriteInput, Boolean>? = null
 
   private val context: Context
     get() = appContext.reactContext ?: throw CodedException("ERR_CONTEXT", "No context", null)
@@ -73,6 +86,7 @@ class SwipeWipeMediaModule : Module() {
     RegisterActivityContracts {
       writeLauncher = registerForActivityResult(WriteRequestContract())
       uninstallLauncher = registerForActivityResult(UninstallContract())
+      deleteLauncher = registerForActivityResult(DeleteRequestContract())
     }
 
     // ----- phone health -----
@@ -199,63 +213,104 @@ class SwipeWipeMediaModule : Module() {
       withContext(Dispatchers.IO) { FileOps.office(path) }
     }
 
-    AsyncFunction("findDuplicates") Coroutine { media: Boolean ->
+    AsyncFunction("findDuplicates") Coroutine { kind: String ->
       withContext(Dispatchers.IO) {
-        FileOps.duplicates(context, media) { done, total ->
+        FileOps.duplicates(context, kind) { done, total ->
           sendEvent("onScanProgress", mapOf("done" to done, "total" to total))
         }
       }
     }
 
     AsyncFunction("moveToFolder") Coroutine { ids: List<String>, folder: String ->
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) throw UnsupportedException()
-      val resolver = context.contentResolver
+      moveCore(ids.map { it to folder })
+    }
+
+    /** Many items into many folders with a single Android confirmation. */
+    AsyncFunction("moveGroups") Coroutine { ids: List<String>, folders: List<String> ->
+      moveCore(ids.zip(folders))
+    }
+
+    AsyncFunction("queryAudio") Coroutine { filter: String, sort: String, offset: Int, limit: Int, from: Double?, to: Double? ->
+      withContext(Dispatchers.IO) { AudioOps.query(context, filter, sort, offset, limit, from, to) }
+    }
+
+    AsyncFunction("audioDates") Coroutine { -> withContext(Dispatchers.IO) { AudioOps.dates(context) } }
+
+    AsyncFunction("audioFolders") Coroutine { -> withContext(Dispatchers.IO) { AudioOps.folders(context) } }
+
+    AsyncFunction("audioArt") Coroutine { id: String, size: Int -> withContext(Dispatchers.IO) { AudioOps.art(context, id, size) } }
+
+    /** Deletes gallery items (any media type) with Android's own delete confirmation. */
+    AsyncFunction("deleteMedia") Coroutine { ids: List<String> ->
       val uris = withContext(Dispatchers.IO) { ids.mapNotNull { contentUriFor(it) } }
       if (uris.isEmpty()) return@Coroutine 0
-
-      val needGrant = uris.filterNot { hasWrite(it) }
-      if (needGrant.isNotEmpty()) {
-        val launcher = writeLauncher ?: throw CodedException("ERR_LAUNCHER", "Launcher not ready", null)
-        val granted = launcher.launch(WriteInput(ArrayList(needGrant.map { it.toString() })))
-        if (!granted) throw DeniedException()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val launcher = deleteLauncher ?: throw CodedException("ERR_LAUNCHER", "Launcher not ready", null)
+        val ok = launcher.launch(WriteInput(ArrayList(uris.map { it.toString() })))
+        if (!ok) throw DeniedException()
+        uris.size
+      } else {
+        withContext(Dispatchers.IO) { uris.sumOf { context.contentResolver.delete(it, null, null) } }
       }
+    }
+  }
 
-      // A plain name goes to DCIM/<name>/. A full path like "Pictures/Trips/" keeps an existing album's folder.
-      val lastSegment = folder.trimEnd('/').substringAfterLast('/')
-      val dcimPath = "DCIM/${sanitize(lastSegment)}/"
-      val relativePath = if (folder.contains('/')) folder.trimEnd('/') + "/" else dcimPath
-      withContext(Dispatchers.IO) {
-        var moved = 0
-        val oldDirs = HashSet<String>()
-        for (uri in uris) {
-          dataPath(uri)?.let { p -> java.io.File(p).parentFile?.absolutePath?.let { oldDirs.add(it) } }
-          val values = ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath) }
+  /** Changes each item's folder in place (same id, no copy). One write confirmation for the batch. */
+  private suspend fun moveCore(pairs: List<Pair<String, String>>): Int {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) throw UnsupportedException()
+    val resolver = context.contentResolver
+    val resolved = withContext(Dispatchers.IO) { pairs.mapNotNull { (id, f) -> contentUriFor(id)?.let { it to f } } }
+    if (resolved.isEmpty()) return 0
+
+    val needGrant = resolved.map { it.first }.filterNot { hasWrite(it) }
+    if (needGrant.isNotEmpty()) {
+      val launcher = writeLauncher ?: throw CodedException("ERR_LAUNCHER", "Launcher not ready", null)
+      val granted = launcher.launch(WriteInput(ArrayList(needGrant.map { it.toString() })))
+      if (!granted) throw DeniedException()
+    }
+
+    return withContext(Dispatchers.IO) {
+      var moved = 0
+      val oldDirs = HashSet<String>()
+      for ((uri, folder) in resolved) {
+        val audio = uri.toString().contains("/audio/")
+        // A plain name goes to DCIM/<name>/ (Music/<name>/ for audio). A full path keeps that folder.
+        val lastSegment = folder.trimEnd('/').substringAfterLast('/')
+        val homePath = if (audio) "Music/${sanitize(lastSegment)}/" else "DCIM/${sanitize(lastSegment)}/"
+        val relativePath = if (folder.contains('/')) folder.trimEnd('/') + "/" else homePath
+        dataPath(uri)?.let { p -> java.io.File(p).parentFile?.absolutePath?.let { oldDirs.add(it) } }
+        val values = ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath) }
+        try {
+          if (resolver.update(uri, values, null, null) > 0) moved++
+        } catch (e: IllegalArgumentException) {
+          // Folder does not accept this media type (e.g. a video into Pictures).
+          values.put(MediaStore.MediaColumns.RELATIVE_PATH, homePath)
           try {
             if (resolver.update(uri, values, null, null) > 0) moved++
-          } catch (e: IllegalArgumentException) {
-            // Folder does not accept this media type (e.g. a video into Pictures). Use DCIM.
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH, dcimPath)
-            if (resolver.update(uri, values, null, null) > 0) moved++
-          } catch (e: IllegalStateException) {
-            // A file with the same name already exists there; give it a unique name.
-            val name = displayName(uri) ?: continue
-            val dot = name.lastIndexOf('.')
-            val unique = if (dot > 0) "${name.substring(0, dot)}_${System.currentTimeMillis()}${name.substring(dot)}"
-            else "${name}_${System.currentTimeMillis()}"
-            values.put(MediaStore.MediaColumns.DISPLAY_NAME, unique)
-            if (resolver.update(uri, values, null, null) > 0) moved++
+          } catch (e2: Exception) {
           }
-        }
-        // Remove folders left empty, so the gallery stops showing an empty album with the old name.
-        for (dir in oldDirs) {
+        } catch (e: IllegalStateException) {
+          // A file with the same name already exists there; give it a unique name.
+          val name = displayName(uri) ?: continue
+          val dot = name.lastIndexOf('.')
+          val unique = if (dot > 0) "${name.substring(0, dot)}_${System.currentTimeMillis()}${name.substring(dot)}"
+          else "${name}_${System.currentTimeMillis()}"
+          values.put(MediaStore.MediaColumns.DISPLAY_NAME, unique)
           try {
-            val d = java.io.File(dir)
-            if (d.isDirectory && (d.listFiles()?.isEmpty() == true)) d.delete()
-          } catch (e: Exception) {
+            if (resolver.update(uri, values, null, null) > 0) moved++
+          } catch (e2: Exception) {
           }
         }
-        moved
       }
+      // Remove folders left empty, so galleries stop showing an empty album with the old name.
+      for (dir in oldDirs) {
+        try {
+          val d = java.io.File(dir)
+          if (d.isDirectory && (d.listFiles()?.isEmpty() == true)) d.delete()
+        } catch (e: Exception) {
+        }
+      }
+      moved
     }
   }
 
@@ -278,6 +333,8 @@ class SwipeWipeMediaModule : Module() {
           ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, longId)
         MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE ->
           ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, longId)
+        MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO ->
+          ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, longId)
         else -> null
       }
     }

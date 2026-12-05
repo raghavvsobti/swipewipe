@@ -3,6 +3,9 @@ import { load, save } from './persist';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivity } from './activity';
 import type { Item, Moved } from './media';
+import { useConfig } from './config';
+import type { Mode } from './mode';
+import { moveToLabelFolders } from './source';
 
 /**
  * Everything lives in AsyncStorage on the phone, as one JSON record.
@@ -16,6 +19,7 @@ export type HistoryEntry = { item: Item; action: Action; cats?: string[] };
 
 export const DEFAULT_CATEGORIES = ['Travel', 'Family', 'Friends', 'Food', 'Pets', 'Documents', 'Memes'];
 export const APP_CATEGORIES = ['Social', 'Games', 'Work', 'Finance', 'Shopping', 'Travel', 'Tools', 'Entertainment'];
+export const AUDIO_CATEGORIES = ['Favorites mix', 'Workout', 'Chill', 'Voice notes', 'Recordings', 'Podcasts', 'Ringtones'];
 export const FILE_CATEGORIES = ['Work', 'Bills', 'Receipts', 'Study', 'IDs', 'Travel', 'Personal'];
 export const FAV_LIST = '__fav__';
 
@@ -46,6 +50,9 @@ type Store = {
   markListDone: (list: string, ids: string[]) => void;
   remap: (moved: Moved) => void;
   resetKept: () => void;
+  folderQueue: { item: Item; label: string }[];
+  queueAllLabels: () => number;
+  flushFolders: () => Promise<number>;
   trashMany: (items: Item[]) => void;
   restoreMany: (ids: string[]) => void;
   tagMany: (items: Item[], cats: string[]) => void;
@@ -69,11 +76,17 @@ export function StoreProvider({
   children,
   storageKey = 'swipewipe:v1',
   defaults = DEFAULT_CATEGORIES,
+  mode = 'photos',
 }: {
   children: React.ReactNode;
   storageKey?: string;
   defaults?: string[];
+  mode?: Mode;
 }) {
+  const { config } = useConfig();
+  const foldersOn = config.labelsAsFolders && (mode === 'photos' || mode === 'files' || mode === 'audio');
+  const foldersOnRef = useRef(foldersOn);
+  foldersOnRef.current = foldersOn;
   const KEY = storageKey;
   const { record } = useActivity();
   const [ready, setReady] = useState(false);
@@ -88,6 +101,9 @@ export function StoreProvider({
   const [autoAlbum, setAutoAlbumState] = useState<Record<string, boolean>>({});
   const [recentCats, setRecentCats] = useState<string[]>([]);
   const [recentAlbums, setRecentAlbums] = useState<string[]>([]);
+  // Labels as folders: tagged items wait here, then move together with one Android confirmation.
+  const [folderQueue, setFolderQueue] = useState<{ item: Item; label: string }[]>([]);
+  const movedRef = useRef<Record<string, string>>({});
   const history = useRef<HistoryEntry[]>([]);
   const [histLen, setHistLen] = useState(0);
 
@@ -111,6 +127,7 @@ export function StoreProvider({
         setAutoAlbumState(d.autoAlbum ?? {});
         setRecentCats(d.recentCats ?? []);
         setRecentAlbums(d.recentAlbums ?? []);
+        setFolderQueue(d.folderQueue ?? []);
       })
       .catch(() => {})
       .finally(() => setReady(true));
@@ -120,13 +137,24 @@ export function StoreProvider({
     if (!ready || !loadOk.current) return;
     const t = setTimeout(() => {
       save(KEY, {
-        kept: [...kept], trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums,
+        kept: [...kept], trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums, folderQueue,
       }).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
-  }, [ready, kept, trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums]);
+  }, [ready, kept, trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums, folderQueue]);
 
   const trashIds = useMemo(() => new Set(trash.map((t) => t.id)), [trash]);
+  movedRef.current = movedTo;
+
+  /** First label wins the folder: a file sits in one folder, so nothing is copied. */
+  const enqueue = (items: Item[], label: string) => {
+    if (!foldersOnRef.current) return;
+    setFolderQueue((q) => {
+      const have = new Set(q.map((j) => j.item.id));
+      const add = items.filter((it) => !have.has(it.id) && !movedRef.current[it.id]).map((item) => ({ item, label }));
+      return add.length ? [...q, ...add] : q;
+    });
+  };
 
 
   const addKept = (id: string, delta: 1 | -1) => {
@@ -156,6 +184,7 @@ export function StoreProvider({
           return n;
         });
         setRecentCats((r) => cats.reduce((acc, c) => bump(acc, c), r));
+        enqueue([item], cats[0]);
       }
     }
     // Album moves change files on the phone, so undo skips them.
@@ -183,6 +212,7 @@ export function StoreProvider({
           for (const c of cats) n[c] = (n[c] ?? []).filter((x) => x.id !== item.id);
           return n;
         });
+        setFolderQueue((q) => q.filter((j) => j.item.id !== item.id));
       }
     }
     return last;
@@ -285,6 +315,7 @@ export function StoreProvider({
       return n;
     });
     setRecentCats((r) => cats.reduce((acc, c) => bump(acc, c), r));
+    if (cats[0]) enqueue(items, cats[0]);
   }, []);
 
   const favMany = useCallback((items: Item[]) => {
@@ -344,6 +375,39 @@ export function StoreProvider({
     setMovedTo((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [swap(k), v])));
   }, []);
 
+  const queueAllLabels = useCallback(() => {
+    if (!foldersOnRef.current) return 0;
+    let n = 0;
+    const have = new Set(folderQueue.map((j) => j.item.id));
+    const add: { item: Item; label: string }[] = [];
+    for (const c of categories) {
+      for (const it of tagged[c] ?? []) {
+        if (have.has(it.id) || movedTo[it.id]) continue;
+        have.add(it.id);
+        add.push({ item: it, label: c });
+        n++;
+      }
+    }
+    if (add.length) setFolderQueue((q) => [...q, ...add]);
+    return n;
+  }, [folderQueue, categories, tagged, movedTo]);
+
+  const flushFolders = useCallback(async () => {
+    const jobs = folderQueue.filter((j) => !trashIds.has(j.item.id));
+    if (!jobs.length) {
+      setFolderQueue([]);
+      return 0;
+    }
+    const moved = await moveToLabelFolders(mode, jobs);
+    // Record each label's moves so lists, paths and "already in a folder" stay right.
+    const byLabel = new Map<string, string[]>();
+    for (const j of jobs) byLabel.set(j.label, [...(byLabel.get(j.label) ?? []), j.item.id]);
+    for (const [label, ids] of byLabel) markSynced(label, label, ids, moved);
+    const done = new Set(jobs.map((j) => j.item.id));
+    setFolderQueue((q) => q.filter((j) => !done.has(j.item.id)));
+    return jobs.length;
+  }, [folderQueue, trashIds, mode, markSynced]);
+
   /** Start fresh: every kept item shows up in the normal deck again. Lists stay. */
   const resetKept = useCallback(() => {
     setKept(new Set());
@@ -387,11 +451,11 @@ export function StoreProvider({
     () => ({
       ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, canUndo: histLen > 0,
       restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
-      synced, movedTo, markSynced, remap, resetKept, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum,
+      synced, movedTo, markSynced, remap, resetKept, folderQueue, queueAllLabels, flushFolders, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum,
     }),
     [ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, histLen,
       restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
-      synced, movedTo, markSynced, remap, resetKept, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum],
+      synced, movedTo, markSynced, remap, resetKept, folderQueue, queueAllLabels, flushFolders, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

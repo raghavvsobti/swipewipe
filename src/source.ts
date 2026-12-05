@@ -5,7 +5,7 @@
  */
 import type { Ionicons } from '@expo/vector-icons';
 import * as IntentLauncher from 'expo-intent-launcher';
-import SwipeWipeMedia, { type NativeApp, type NativeFile } from '../modules/swipewipe-media';
+import SwipeWipeMedia, { type NativeApp, type NativeAudio, type NativeFile } from '../modules/swipewipe-media';
 import {
   deleteItems as deletePhotos,
   getAlbumItems,
@@ -53,6 +53,9 @@ export function fileToItem(f: NativeFile): Item {
 /** Same shape for a duplicate found among photos (id is the gallery id). */
 export function dupToItem(f: NativeFile, mode: Mode): Item {
   if (mode === 'files') return fileToItem(f);
+  if (mode === 'audio') {
+    return audioToItem({ id: f.id, path: f.path, name: f.name, title: f.name, artist: '', album: '', duration: 0, size: f.size, date: f.date, mime: f.mime });
+  }
   return {
     id: f.id,
     uri: `file://${f.path}`,
@@ -65,6 +68,39 @@ export function dupToItem(f: NativeFile, mode: Mode): Item {
     size: f.size,
     mime: f.mime,
   };
+}
+
+export function audioToItem(a: NativeAudio): Item {
+  return {
+    id: a.id,
+    uri: `file://${a.path}`,
+    isVideo: false,
+    width: 0,
+    height: 0,
+    creationTime: a.date,
+    duration: a.duration,
+    filename: a.title || a.name,
+    size: a.size,
+    isAudio: true,
+    kind: 'audio',
+    artist: a.artist,
+    album: a.album,
+    mime: a.mime,
+  };
+}
+
+const STORAGE_ROOT = /^\/storage\/emulated\/\d+\//;
+const relDir = (abs: string) => abs.replace(STORAGE_ROOT, '');
+
+/** After a gallery move: fresh paths by id (ids do not change). */
+async function refreshPaths(items: Item[]): Promise<Moved> {
+  const found = await native().mediaPaths(items.map((i) => i.id));
+  const out: Moved = {};
+  for (const it of items) {
+    const f = found[it.id];
+    if (f) out[it.id] = { id: it.id, uri: `file://${f.path}` };
+  }
+  return out;
 }
 
 export function appToItem(a: NativeApp): Item {
@@ -101,6 +137,16 @@ export const folderOf = (item: Item) => pathOf(item).split('/').slice(-2, -1)[0]
 type FilterDef = { f: Filter; label: string; icon: keyof typeof Ionicons.glyphMap };
 
 export function filtersFor(mode: Mode): FilterDef[] {
+  if (mode === 'audio') {
+    return [
+      { f: { kind: 'recent' }, label: 'Recent', icon: 'time-outline' },
+      { f: { kind: 'largest' }, label: 'Largest', icon: 'resize-outline' },
+      { f: { kind: 'audio', type: 'voice' }, label: 'Voice notes', icon: 'mic-outline' },
+      { f: { kind: 'audio', type: 'music' }, label: 'Music', icon: 'musical-notes-outline' },
+      { f: { kind: 'audio', type: 'whatsapp' }, label: 'WhatsApp', icon: 'logo-whatsapp' },
+      { f: { kind: 'oldest' }, label: 'Oldest', icon: 'hourglass-outline' },
+    ];
+  }
   if (mode === 'apps') {
     return [
       { f: { kind: 'recent' }, label: 'Newest', icon: 'time-outline' },
@@ -132,6 +178,24 @@ export function filtersFor(mode: Mode): FilterDef[] {
 }
 
 export async function loadPage(mode: Mode, filter: Filter, cursor?: string): Promise<Page> {
+  if (mode === 'audio') {
+    const offset = cursor ? Number(cursor) : 0;
+    let type = 'all';
+    let sort = 'date_desc';
+    let from: number | null = null;
+    let to: number | null = null;
+    if (filter.kind === 'audio') type = filter.type;
+    if (filter.kind === 'oldest') sort = 'date_asc';
+    if (filter.kind === 'largest') sort = 'size_desc';
+    if (filter.kind === 'month') {
+      const [y, m] = filter.key.split('-').map(Number);
+      from = new Date(y, m - 1, 1).getTime();
+      to = new Date(y, m, 1).getTime();
+      sort = 'date_asc';
+    }
+    const res = await native().queryAudio(type, sort, offset, 40, from, to);
+    return { items: res.items.map(audioToItem), cursor: String(offset + 40), hasMore: res.hasMore };
+  }
   if (mode === 'apps') {
     const offset = cursor ? Number(cursor) : 0;
     let list = [...(await allApps(offset === 0))];
@@ -179,6 +243,19 @@ export async function loadPage(mode: Mode, filter: Filter, cursor?: string): Pro
 
 export async function scanMonths(mode: Mode, onProgress?: (n: number) => void): Promise<MonthStat[]> {
   if (mode === 'photos') return scanPhotoMonths(onProgress);
+  if (mode === 'audio') {
+    const rows = await native().audioDates();
+    const m = new Map<string, MonthStat>();
+    for (const r of rows) {
+      const k = monthKey(r.date);
+      const st = m.get(k) ?? { key: k, total: 0, ids: [] };
+      st.total++;
+      st.ids.push(r.id);
+      m.set(k, st);
+    }
+    onProgress?.(rows.length);
+    return [...m.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
+  }
   if (mode === 'apps') {
     const apps = await allApps();
     const m = new Map<string, MonthStat>();
@@ -207,6 +284,10 @@ export async function scanMonths(mode: Mode, onProgress?: (n: number) => void): 
 
 export async function listAlbums(mode: Mode): Promise<Album[]> {
   if (mode === 'apps') return [];
+  if (mode === 'audio') {
+    const f = await native().audioFolders();
+    return f.map((x) => ({ id: x.path, title: x.title, count: x.count }));
+  }
   if (mode === 'files') {
     const f = await native().fileFolders();
     return f.map((x) => ({ id: x.path, title: x.title, count: x.count }));
@@ -216,6 +297,10 @@ export async function listAlbums(mode: Mode): Promise<Album[]> {
 }
 
 export async function albumItems(mode: Mode, album: Album): Promise<Item[]> {
+  if (mode === 'audio') {
+    const res = await native().queryAudio('all', 'date_desc', 0, 5000, null, null);
+    return res.items.filter((a) => a.path.startsWith(`${album.id}/`) && !a.path.slice(album.id.length + 1).includes('/')).map(audioToItem);
+  }
   if (mode === 'photos') return getAlbumItems(album.id);
   const out: Item[] = [];
   let offset = 0;
@@ -228,8 +313,31 @@ export async function albumItems(mode: Mode, album: Album): Promise<Item[]> {
   return out;
 }
 
+/**
+ * Labels as folders: many items into their label folders with one Android confirmation.
+ * Photos go to DCIM/<label>, audio to Music/<label>, files to Documents/<label>.
+ */
+export async function moveToLabelFolders(mode: Mode, jobs: { item: Item; label: string }[]): Promise<Moved> {
+  if (!jobs.length || mode === 'apps' || mode === 'phone') return {};
+  if (mode === 'files') {
+    const out: Moved = {};
+    const byLabel = new Map<string, Item[]>();
+    for (const j of jobs) byLabel.set(j.label, [...(byLabel.get(j.label) ?? []), j.item]);
+    for (const [label, items] of byLabel) Object.assign(out, await moveTo('files', items, label));
+    return out;
+  }
+  const clean = (l: string) => l.replace(/[\\/:*?"<>|]/g, ' ').trim();
+  const folders = jobs.map((j) => (mode === 'audio' ? `Music/${clean(j.label)}` : `DCIM/${clean(j.label)}`));
+  await native().moveGroups(jobs.map((j) => j.item.id), folders);
+  return refreshPaths(jobs.map((j) => j.item));
+}
+
 /** Files: Documents/<name>. Photos: DCIM/<name>. A move, never a copy. */
 export async function moveTo(mode: Mode, items: Item[], name: string, albumId?: string): Promise<Moved> {
+  if (mode === 'audio') {
+    await native().moveToFolder(items.map((i) => i.id), albumId ? relDir(albumId) : `Music/${name}`);
+    return refreshPaths(items);
+  }
   if (mode === 'photos') return movePhotos(items, name, albumId);
   const target = albumId ?? `Documents/${name.replace(/[\\/:*?"<>|]/g, ' ').trim()}`;
   const map = await native().moveFiles(items.map(pathOf), target);
@@ -242,6 +350,12 @@ export async function moveTo(mode: Mode, items: Item[], name: string, albumId?: 
 }
 
 export async function renameAlbum(mode: Mode, album: Album, name: string): Promise<Moved> {
+  if (mode === 'audio') {
+    const items = await albumItems(mode, album);
+    const parent = relDir(album.id).split('/').slice(0, -1).join('/');
+    await native().moveToFolder(items.map((i) => i.id), parent ? `${parent}/${name}` : `Music/${name}`);
+    return refreshPaths(items);
+  }
   if (mode === 'photos') return renamePhotoAlbum(album.id, name);
   const items = await albumItems(mode, album);
   const newDir = await native().renameFolder(album.id, name);
@@ -254,6 +368,11 @@ export async function renameAlbum(mode: Mode, album: Album, name: string): Promi
 }
 
 export async function ungroupAlbum(mode: Mode, album: Album): Promise<Moved> {
+  if (mode === 'audio') {
+    const items = await albumItems(mode, album);
+    await native().moveToFolder(items.map((i) => i.id), 'Music');
+    return refreshPaths(items);
+  }
   if (mode === 'photos') return ungroupPhotoAlbum(album.id);
   const items = await albumItems(mode, album);
   return moveTo(mode, items, 'Documents', 'Documents');
@@ -280,6 +399,13 @@ export async function removeItems(mode: Mode, items: Item[]): Promise<Item[]> {
 }
 
 export async function deleteMany(mode: Mode, items: Item[]): Promise<boolean> {
+  if (mode === 'audio') {
+    try {
+      return (await native().deleteMedia(items.map((i) => i.id))) > 0;
+    } catch {
+      return false;
+    }
+  }
   if (mode === 'apps') return (await uninstallApps(items)).length > 0;
   if (mode === 'photos') return deletePhotos(items.map((i) => i.id));
   const n = await native().deleteFiles(items.map(pathOf));
@@ -304,7 +430,7 @@ export async function openExternal(mode: Mode, item: Item): Promise<void> {
 export async function findDuplicates(mode: Mode, onProgress: (done: number, total: number) => void): Promise<Item[][]> {
   const sub = native().addListener('onScanProgress', (e) => onProgress(e.done, e.total));
   try {
-    const groups = await native().findDuplicates(mode === 'photos');
+    const groups = await native().findDuplicates(mode === 'photos' ? 'media' : mode === 'audio' ? 'audio' : 'files');
     return groups.map((g) => g.map((f) => dupToItem(f, mode)));
   } finally {
     sub.remove();

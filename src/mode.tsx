@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 
-export type Mode = 'photos' | 'files' | 'apps' | 'phone';
+export type Mode = 'photos' | 'files' | 'audio' | 'apps' | 'phone';
 
 const Ctx = createContext<Mode>('photos');
 

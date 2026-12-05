@@ -23,6 +23,10 @@ export type Item = {
   isFile?: boolean;
   kind?: string;
   mime?: string | null;
+  /** Audio mode: music, voice notes, recordings. */
+  isAudio?: boolean;
+  artist?: string;
+  album?: string;
   /** Apps mode: id is the package name. */
   isApp?: boolean;
   version?: string;
@@ -37,6 +41,7 @@ export type Filter =
   | { kind: 'videos' }
   | { kind: 'largest' }
   | { kind: 'unused' }
+  | { kind: 'audio'; type: 'music' | 'voice' | 'whatsapp' }
   | { kind: 'rethink'; cat?: string }
   | { kind: 'type'; type: string }
   | { kind: 'month'; key: string };
@@ -377,6 +382,7 @@ export function mimeFor(item: Item): string {
     xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     zip: 'application/zip', apk: 'application/vnd.android.package-archive', epub: 'application/epub+zip',
+    mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', opus: 'audio/ogg', ogg: 'audio/ogg', wav: 'audio/wav', amr: 'audio/amr',
     mp4: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp', mkv: 'video/x-matroska', webm: 'video/webm',
   };
   return map[ext] ?? (item.isFile ? '*/*' : item.isVideo ? 'video/*' : 'image/*');

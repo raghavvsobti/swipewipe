@@ -40,6 +40,14 @@ An animated walkthrough runs on first launch (Skip any time, replay in Settings)
 
 A Photos / Files switch on the home screen. Files mode swipes through PDFs, Word, Excel, PowerPoint, text, ZIPs, APKs and eBooks. It needs Android's "All files access". PDFs render page by page with zoom; Office files show their text, slides and first sheet; text files show in full. Files keep their own favorites, categories, trash and folders (Documents/<name>).
 
+## Audio mode
+
+Swipe music, voice notes and recordings (MediaStore audio). Filters: Recent, Largest, Voice notes, Music, WhatsApp, Oldest. Cards show album art or a generated tile, waveform, duration and size; the viewer plays audio with a waveform progress bar. Folders live in Music/<name>. Deletes go through Android's delete confirmation.
+
+## Categories as folders
+
+With "Categories are folders" on (default), tagging queues the item for its label's folder: DCIM/<label> for photos and videos, Music/<label> for audio, Documents/<label> for files. A "Save N into folders" button moves the whole queue with one Android confirmation (native moveGroups). A file sits in one folder, so with two labels the first one wins. Apps stay in-app.
+
 ## Apps mode
 
 Swipe installed apps (user apps with a launcher icon). Filters: Newest, Least used (needs Usage access), Largest, Oldest. Cards show icon, version, install and update dates, last use and size. Left sends to trash; emptying it opens Android's uninstall dialog for each app in turn. Apps keep their own favorites and categories (Social, Games, Work, Finance, Shopping, Travel, Tools, Entertainment). Uses QUERY_ALL_PACKAGES and REQUEST_DELETE_PACKAGES, fine for sideloading; the Play Store limits both.

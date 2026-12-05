@@ -8,6 +8,7 @@ import { useMode } from '../mode';
 import { openExternal } from '../source';
 import { FileViewer } from './FileView';
 import { AppViewer } from './AppView';
+import { AudioViewer } from './AudioView';
 import { colors, formatBytes, formatDate } from '../theme';
 import { useSharedVideo, VideoLayer } from './Media';
 import { VideoThumb } from './VideoThumb';
@@ -73,7 +74,7 @@ export function Viewer({ items, index, onClose, actions, onUninstall }: Props) {
 
   const item = items[cur];
   const close = () => onClose(cur);
-  const playing = visible && settled && !!item?.isVideo && !paused;
+  const playing = visible && settled && !!(item?.isVideo || item?.isAudio) && !paused;
   const player = useSharedVideo(visible ? item : null, muted, playing);
   const mode = useMode();
 
@@ -103,7 +104,21 @@ export function Viewer({ items, index, onClose, actions, onUninstall }: Props) {
             }}
             renderItem={({ item: it, index: i }) => (
               <View style={{ width, height }}>
-                {it.isApp ? (
+                {it.isAudio ? (
+                  <AudioViewer
+                    item={it}
+                    width={width}
+                    height={height}
+                    player={player}
+                    active={i === cur && playing}
+                    paused={paused}
+                    onToggle={() => {
+                      if (i !== cur) return;
+                      setSettled(true);
+                      setPaused((p) => !p);
+                    }}
+                  />
+                ) : it.isApp ? (
                   <AppViewer item={it} width={width} height={height} onUninstall={onUninstall} />
                 ) : it.isFile ? (
                   <FileViewer
@@ -141,7 +156,7 @@ export function Viewer({ items, index, onClose, actions, onUninstall }: Props) {
           />
         )}
 
-        {visible && <VideoLayer player={player} visible={playing} />}
+        {visible && <VideoLayer player={player} visible={playing && !!item?.isVideo} />}
         {visible && item?.isVideo && paused && (
           <View style={styles.playWrap} pointerEvents="box-none">
             <Pressable onPress={() => { setPaused(false); setSettled(true); }} style={styles.playBtn}>
@@ -161,7 +176,7 @@ export function Viewer({ items, index, onClose, actions, onUninstall }: Props) {
                 {cur + 1} of {items.length} · {formatBytes(item.size)}{item.width > 0 ? ` · ${item.width}×${item.height}` : ''}
               </Text>
             </View>
-            {item.isVideo && (
+            {(item.isVideo || item.isAudio) && (
               <Pressable onPress={() => setMuted((m) => !m)} hitSlop={12} style={styles.icon}>
                 <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={20} color="#fff" />
               </Pressable>

@@ -6,6 +6,7 @@ import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FileThumb } from '../components/FileView';
 import { VideoThumb } from '../components/VideoThumb';
+import { AudioThumb } from '../components/AudioView';
 import { GradientButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
 import type { Item } from '../media';
@@ -160,7 +161,9 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
                         style={[styles.copy, keep ? styles.keep : styles.drop]}
                       >
                         <View style={styles.copyImg}>
-                          {mode === 'files' ? (
+                          {mode === 'audio' ? (
+                            <AudioThumb item={it} />
+                          ) : mode === 'files' ? (
                             <FileThumb item={it} />
                           ) : it.isVideo ? (
                             <VideoThumb item={it} size={256} />
@@ -203,7 +206,9 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 12 }}>
               {extras.slice(0, 40).map((it) => (
                 <View key={it.id} style={styles.mini}>
-                  {mode === 'files' ? (
+                  {mode === 'audio' ? (
+                    <AudioThumb item={it} />
+                  ) : mode === 'files' ? (
                     <FileThumb item={it} />
                   ) : it.isVideo ? (
                     <VideoThumb item={it} size={160} />

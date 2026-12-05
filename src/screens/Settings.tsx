@@ -37,6 +37,8 @@ const SECTIONS: { title: string; rows: { key: BoolKey; label: string; note: stri
     title: 'Features',
     rows: [
       { key: 'filesMode', label: 'Files mode', note: 'Swipe PDFs and documents', icon: 'document-text' },
+      { key: 'audioMode', label: 'Audio mode', note: 'Swipe music, voice notes and recordings', icon: 'musical-notes' },
+      { key: 'labelsAsFolders', label: 'Categories are folders', note: 'Labeled photos, audio and files move into a folder of the same name', icon: 'folder' },
       { key: 'appsMode', label: 'Apps mode', note: 'Swipe installed apps to keep or uninstall', icon: 'apps' },
       { key: 'phoneMode', label: 'Phone health', note: 'Storage, junk, RAM and battery tab', icon: 'speedometer' },
       { key: 'duplicates', label: 'Duplicates finder', note: 'Copy button on the home screen', icon: 'copy' },
@@ -174,6 +176,27 @@ export function Settings({ onBack }: { onBack: () => void }) {
             <View style={styles.sep} />
             <Pressable onPress={() => { tap(); openUsageAccess().catch(() => {}); }}>
               <Row icon="analytics" label="Usage access for apps" note="Lets Apps mode sort by least used. Turn on SwipeWipe in the list." />
+            </Pressable>
+            <View style={styles.sep} />
+            <Pressable
+              disabled={busy || !config.labelsAsFolders}
+              onPress={async () => {
+                tap();
+                setBusy(true);
+                setMsg('');
+                try {
+                  store.queueAllLabels();
+                  setMsg('Queued. Open the home screen and tap "Save … into folders" to move them with one confirmation.');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <Row
+                icon="folder-open"
+                label="Put all labeled items into folders"
+                note="Queues everything already in a category for this mode. A photo with two labels goes to its first one."
+              />
             </Pressable>
             <View style={styles.sep} />
             <Pressable onPress={merge} disabled={busy}>

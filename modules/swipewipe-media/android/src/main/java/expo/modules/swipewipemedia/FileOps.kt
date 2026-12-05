@@ -559,14 +559,17 @@ object FileOps {
     return md5Hex(md.digest())
   }
 
-  fun duplicates(context: Context, media: Boolean, progress: (Int, Int) -> Unit): List<List<Map<String, Any?>>> {
+  fun duplicates(context: Context, kind: String, progress: (Int, Int) -> Unit): List<List<Map<String, Any?>>> {
+    val media = kind == "media" || kind == "audio"
+    val typeSel = if (kind == "audio") "${MediaStore.Files.FileColumns.MEDIA_TYPE}=${MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO}"
+    else "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})"
     data class Entry(val id: String, val file: File, val mime: String?, val mediaType: Int)
     val entries = ArrayList<Entry>()
     if (media) {
       context.contentResolver.query(
         filesUri,
         arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.MIME_TYPE, MediaStore.Files.FileColumns.MEDIA_TYPE),
-        "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO})",
+        typeSel,
         null,
         null
       )?.use { c ->

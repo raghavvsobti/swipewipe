@@ -33,7 +33,7 @@ export function useSharedVideo(item: Item | null | undefined, muted: boolean, ac
     p.muted = muted;
   });
   const loaded = useRef<string | null>(null);
-  const uri = item?.isVideo ? item.uri : null;
+  const uri = item?.isVideo || item?.isAudio ? item.uri : null;
 
   useEffect(() => {
     let cancelled = false;

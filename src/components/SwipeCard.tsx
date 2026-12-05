@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Backdrop, FullPhoto } from './Media';
 import { FileCardFace } from './FileView';
 import { AppCardFace } from './AppView';
+import { AudioCardFace } from './AudioView';
 
 export type Dir = 'left' | 'right' | 'up';
 export type CardHandle = { swipe: (dir: Dir) => void };
@@ -156,7 +157,9 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View style={[styles.card, { zIndex: 10 - depth }, cardStyle]}>
-        {item.isApp ? (
+        {item.isAudio ? (
+          <AudioCardFace item={item} />
+        ) : item.isApp ? (
           <AppCardFace item={item} />
         ) : item.isFile ? (
           <FileCardFace item={item} />
@@ -210,7 +213,7 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
           </View>
         )}
 
-        {!item.isApp && (
+        {!item.isApp && !item.isAudio && (
         <View style={styles.meta} pointerEvents="none">
           <Text style={styles.date}>{formatDate(item.creationTime)}</Text>
           <View style={styles.row}>

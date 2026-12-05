@@ -77,6 +77,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   const [organizing, setOrganizing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [toast, setToast] = useState('');
+  const [flushing, setFlushing] = useState(false);
   const [offset, setOffset] = useState(0);
   const page = useRef<{ cursor?: string; hasMore: boolean; busy: boolean; gen: number }>({ hasMore: true, busy: false, gen: 0 });
   const topRef = useRef<CardHandle>(null);
@@ -329,6 +330,32 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         <ToolPill icon="trash-outline" label="Trash" color={colors.del} onPress={openTrash} badge={store.trash.length} />
       </View>
 
+      {store.folderQueue.length > 0 && (
+        <Pressable
+          disabled={flushing}
+          onPress={async () => {
+            tap();
+            setFlushing(true);
+            try {
+              const n = await store.flushFolders();
+              setToast(`${n} moved into their folders`);
+              getAlbumTitles(true).then(setTitles);
+            } catch (e) {
+              setToast(describeError(e));
+            } finally {
+              setFlushing(false);
+            }
+          }}
+          style={styles.folderPill}
+        >
+          <Ionicons name="folder" size={16} color={colors.keep} />
+          <Text style={styles.folderPillText}>
+            {flushing ? 'Moving into folders…' : `Save ${store.folderQueue.length} labeled into folders`}
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+        </Pressable>
+      )}
+
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flexGrow: 0 }}>
         {filters.map(({ f, label, icon }) => (
           <Chip key={label} label={label} icon={icon} active={same(filter, f)} onPress={() => setFilter(f)} />
@@ -472,6 +499,20 @@ const styles = StyleSheet.create({
   pillText: { color: colors.text, fontWeight: '800', fontSize: 13 },
   pillBadge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   pillBadgeText: { color: '#07070D', fontSize: 11, fontWeight: '900' },
+  folderPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 20,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,245,160,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,245,160,0.45)',
+  },
+  folderPillText: { flex: 1, color: colors.text, fontWeight: '800', fontSize: 13 },
   rethinkBar: {
     flexDirection: 'row',
     alignItems: 'center',

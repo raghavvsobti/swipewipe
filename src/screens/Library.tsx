@@ -45,7 +45,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
   const [albums, setAlbums] = useState<Album[] | null>(null);
   const [album, setAlbum] = useState<Album | null>(null);
   const mode = useMode();
-  const files = mode === 'files';
+  const files = mode === 'files' || mode === 'audio';
   const word = files ? 'folder' : 'album';
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
@@ -600,7 +600,7 @@ function AlbumRow({ album, onPress, onMenu }: { album: Album; onPress: () => voi
   const mode = useMode();
   const [cover, setCover] = useState<Item | null>(null);
   useEffect(() => {
-    if (mode === 'files') return;
+    if (mode === 'files' || mode === 'audio') return;
     ML.getAssetsAsync({ album: album.id, first: 1, mediaType: [ML.MediaType.photo, ML.MediaType.video] })
       .then((r) => {
         const a = r.assets[0];
@@ -611,7 +611,7 @@ function AlbumRow({ album, onPress, onMenu }: { album: Album; onPress: () => voi
   return (
     <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [styles.albumRow, pressed && { opacity: 0.7 }]}>
       <View style={styles.cover}>
-        {mode === 'files' ? (
+        {mode === 'files' || mode === 'audio' ? (
           <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
             <Ionicons name="folder" size={30} color={colors.accent} />
           </View>
