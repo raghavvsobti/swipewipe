@@ -24,7 +24,7 @@ import { Months } from './src/screens/Months';
 import { Onboarding } from './src/screens/Onboarding';
 import { Trash } from './src/screens/Trash';
 import { hasFileAccess, requestFileAccess } from './src/source';
-import { FILE_CATEGORIES, StoreProvider } from './src/store';
+import { APP_CATEGORIES, FILE_CATEGORIES, StoreProvider } from './src/store';
 import { colors, gradients } from './src/theme';
 
 type Perm = 'unknown' | 'granted' | 'limited' | 'denied' | 'ask';
@@ -36,7 +36,7 @@ export default function App() {
 
   useEffect(() => {
     AsyncStorage.getItem(MODE_KEY)
-      .then((m) => setModeState(m === 'files' ? 'files' : 'photos'))
+      .then((m) => setModeState(m === 'files' || m === 'apps' ? m : 'photos'))
       .catch(() => setModeState('photos'));
   }, []);
 
@@ -58,8 +58,8 @@ export default function App() {
             {/* Each mode keeps its own lists, categories and trash. */}
             <StoreProvider
               key={mode}
-              storageKey={mode === 'files' ? 'swipewipe:files:v1' : 'swipewipe:v1'}
-              defaults={mode === 'files' ? FILE_CATEGORIES : undefined}
+              storageKey={mode === 'files' ? 'swipewipe:files:v1' : mode === 'apps' ? 'swipewipe:apps:v1' : 'swipewipe:v1'}
+              defaults={mode === 'files' ? FILE_CATEGORIES : mode === 'apps' ? APP_CATEGORIES : undefined}
             >
               <ErrorBoundary onReset={() => setMode('photos')}>
                 <Root mode={mode} setMode={setMode} />
@@ -80,8 +80,8 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   const { config } = useConfig();
   // Files mode switched off in Settings: fall back to photos.
   useEffect(() => {
-    if (!config.filesMode && mode === 'files') setMode('photos');
-  }, [config.filesMode, mode, setMode]);
+    if ((!config.filesMode && mode === 'files') || (!config.appsMode && mode === 'apps')) setMode('photos');
+  }, [config.filesMode, config.appsMode, mode, setMode]);
   const [perm, setPerm] = useState<Perm>('unknown');
   const [screen, setScreen] = useState<Screen>('home');
   const [filter, setFilter] = useState<Filter>({ kind: 'recent' });
@@ -89,6 +89,10 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   const check = useCallback(async () => {
     if (mode === 'files') {
       setPerm((await hasFileAccess()) ? 'granted' : 'ask');
+      return;
+    }
+    if (mode === 'apps') {
+      setPerm('granted');
       return;
     }
     try {
@@ -149,7 +153,7 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
           openDupes={() => setScreen('dupes')}
           openProgress={() => setScreen('progress')}
           openSettings={() => setScreen('settings')}
-          setMode={(m) => setMode(config.filesMode ? m : 'photos')}
+          setMode={setMode}
         />
       )}
       {screen === 'trash' && <Trash onBack={() => setScreen('home')} />}

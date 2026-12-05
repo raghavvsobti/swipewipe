@@ -51,6 +51,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
   const [albums, setAlbums] = useState<Album[] | null>(null);
   const mode = useMode();
   const files = mode === 'files';
+  const apps = mode === 'apps';
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [newCat, setNewCat] = useState('');
@@ -113,7 +114,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
               <TextInput
                 value={q}
                 onChangeText={setQ}
-                placeholder={files ? 'Search categories and folders' : 'Search categories and albums'}
+                placeholder={apps ? 'Search categories' : files ? 'Search categories and folders' : 'Search categories and albums'}
                 placeholderTextColor={colors.muted}
                 style={styles.searchInput}
               />
@@ -143,7 +144,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
               </Pressable>
               <Pressable onPress={() => pick({ type: 'gallery' })} style={[styles.quick, { borderColor: 'rgba(0,245,160,0.5)' }]}>
                 <Ionicons name="open-outline" size={20} color={colors.keep} />
-                <Text style={styles.quickText}>{files ? 'Open with' : 'Gallery'}</Text>
+                <Text style={styles.quickText}>{apps ? 'Open app' : files ? 'Open with' : 'Gallery'}</Text>
               </Pressable>
             </View>
             )}
@@ -207,6 +208,8 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
               </Text>
             </Pressable>
 
+            {!apps && (
+            <>
             <Text style={styles.section}>{files ? 'MOVE TO FOLDER' : 'MOVE TO PHONE ALBUM'}</Text>
             {sortedAlbums === null || busy ? (
               <ActivityIndicator color={colors.accent} style={{ marginVertical: 12 }} />
@@ -259,8 +262,12 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
                 </Pressable>
               </View>
             )}
+            </>
+            )}
             <Text style={styles.note}>
-              {files
+              {apps
+                ? 'Categories live in SwipeWipe, one app fits many. Swipe left later and empty the trash to uninstall.'
+                : files
                 ? 'Categories live in SwipeWipe, one file fits many. A folder move goes to Documents/<name> and never copies the file.'
                 : 'Categories live in SwipeWipe, one photo fits many. A phone album moves the file itself, so a photo sits in one album and never gets copied.'}
             </Text>

@@ -5,7 +5,7 @@
  */
 import type { Ionicons } from '@expo/vector-icons';
 import * as IntentLauncher from 'expo-intent-launcher';
-import SwipeWipeMedia, { type NativeFile } from '../modules/swipewipe-media';
+import SwipeWipeMedia, { type NativeApp, type NativeFile } from '../modules/swipewipe-media';
 import {
   deleteItems as deletePhotos,
   getAlbumItems,
@@ -67,12 +67,48 @@ export function dupToItem(f: NativeFile, mode: Mode): Item {
   };
 }
 
+export function appToItem(a: NativeApp): Item {
+  return {
+    id: a.id,
+    uri: '',
+    isVideo: false,
+    width: 0,
+    height: 0,
+    creationTime: a.installed,
+    duration: 0,
+    filename: a.label,
+    size: a.size,
+    isApp: true,
+    kind: 'app',
+    version: a.version,
+    updated: a.updated,
+    lastUsed: a.lastUsed,
+  };
+}
+
+// Installed apps change rarely: list once, refresh after uninstalls or every 2 minutes.
+let appCache: { at: number; items: Item[] } | null = null;
+export async function allApps(force = false): Promise<Item[]> {
+  if (!force && appCache && Date.now() - appCache.at < 120_000) return appCache.items;
+  const list = await native().listApps();
+  appCache = { at: Date.now(), items: list.map(appToItem) };
+  return appCache.items;
+}
+
 export const pathOf = (item: Item) => decodeURIComponent(item.uri.replace(/^file:\/\//, ''));
 export const folderOf = (item: Item) => pathOf(item).split('/').slice(-2, -1)[0] ?? '';
 
 type FilterDef = { f: Filter; label: string; icon: keyof typeof Ionicons.glyphMap };
 
 export function filtersFor(mode: Mode): FilterDef[] {
+  if (mode === 'apps') {
+    return [
+      { f: { kind: 'recent' }, label: 'Newest', icon: 'time-outline' },
+      { f: { kind: 'unused' }, label: 'Least used', icon: 'moon-outline' },
+      { f: { kind: 'largest' }, label: 'Largest', icon: 'resize-outline' },
+      { f: { kind: 'oldest' }, label: 'Oldest', icon: 'hourglass-outline' },
+    ];
+  }
   if (mode === 'files') {
     return [
       { f: { kind: 'recent' }, label: 'Recent', icon: 'time-outline' },
@@ -96,6 +132,26 @@ export function filtersFor(mode: Mode): FilterDef[] {
 }
 
 export async function loadPage(mode: Mode, filter: Filter, cursor?: string): Promise<Page> {
+  if (mode === 'apps') {
+    const offset = cursor ? Number(cursor) : 0;
+    let list = [...(await allApps(offset === 0))];
+    if (filter.kind === 'month') {
+      const [y, m] = filter.key.split('-').map(Number);
+      const from = new Date(y, m - 1, 1).getTime();
+      const to = new Date(y, m, 1).getTime();
+      list = list.filter((a) => a.creationTime >= from && a.creationTime < to);
+    }
+    const by = {
+      recent: (a: Item, b: Item) => b.creationTime - a.creationTime,
+      oldest: (a: Item, b: Item) => a.creationTime - b.creationTime,
+      largest: (a: Item, b: Item) => b.size - a.size,
+      // Never-used apps first, then the ones used longest ago.
+      unused: (a: Item, b: Item) => (a.lastUsed ?? 0) - (b.lastUsed ?? 0),
+    };
+    const sorter = filter.kind === 'oldest' || filter.kind === 'largest' || filter.kind === 'unused' ? by[filter.kind] : by.recent;
+    list.sort(sorter);
+    return { items: list.slice(offset, offset + 40), cursor: String(offset + 40), hasMore: offset + 40 < list.length };
+  }
   if (mode === 'photos' && filter.kind === 'largest') {
     const offset = cursor ? Number(cursor) : 0;
     const res = await native().mediaBySize(false, offset, 40);
@@ -123,6 +179,19 @@ export async function loadPage(mode: Mode, filter: Filter, cursor?: string): Pro
 
 export async function scanMonths(mode: Mode, onProgress?: (n: number) => void): Promise<MonthStat[]> {
   if (mode === 'photos') return scanPhotoMonths(onProgress);
+  if (mode === 'apps') {
+    const apps = await allApps();
+    const m = new Map<string, MonthStat>();
+    for (const a of apps) {
+      const k = monthKey(a.creationTime);
+      const st = m.get(k) ?? { key: k, total: 0, ids: [] };
+      st.total++;
+      st.ids.push(a.id);
+      m.set(k, st);
+    }
+    onProgress?.(apps.length);
+    return [...m.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
+  }
   const rows = await native().fileDates();
   const map = new Map<string, MonthStat>();
   for (const r of rows) {
@@ -137,6 +206,7 @@ export async function scanMonths(mode: Mode, onProgress?: (n: number) => void): 
 }
 
 export async function listAlbums(mode: Mode): Promise<Album[]> {
+  if (mode === 'apps') return [];
   if (mode === 'files') {
     const f = await native().fileFolders();
     return f.map((x) => ({ id: x.path, title: x.title, count: x.count }));
@@ -189,13 +259,38 @@ export async function ungroupAlbum(mode: Mode, album: Album): Promise<Moved> {
   return moveTo(mode, items, 'Documents', 'Documents');
 }
 
+/** Apps: one Android uninstall dialog after another. Returns the ones actually removed. */
+export async function uninstallApps(items: Item[]): Promise<Item[]> {
+  const gone: Item[] = [];
+  for (const it of items) {
+    try {
+      if (await native().uninstallApp(it.id)) gone.push(it);
+    } catch {
+      // skipped or cancelled: keep going with the rest
+    }
+  }
+  appCache = null;
+  return gone;
+}
+
+/** Deletes (or uninstalls) and returns what is really gone. */
+export async function removeItems(mode: Mode, items: Item[]): Promise<Item[]> {
+  if (mode === 'apps') return uninstallApps(items);
+  return (await deleteMany(mode, items)) ? items : [];
+}
+
 export async function deleteMany(mode: Mode, items: Item[]): Promise<boolean> {
+  if (mode === 'apps') return (await uninstallApps(items)).length > 0;
   if (mode === 'photos') return deletePhotos(items.map((i) => i.id));
   const n = await native().deleteFiles(items.map(pathOf));
   return n > 0;
 }
 
 export async function openExternal(mode: Mode, item: Item): Promise<void> {
+  if (item.isApp) {
+    if (!(await native().launchApp(item.id))) throw new Error('App cannot open');
+    return;
+  }
   if (mode === 'photos' && !item.isFile) return openInGallery(item);
   const uri = await native().contentUriForPath(pathOf(item));
   if (!uri) throw new Error('No app found');
@@ -227,5 +322,15 @@ export async function hasFileAccess(): Promise<boolean> {
 export async function requestFileAccess(): Promise<void> {
   await native().requestAllFilesAccess();
 }
+
+export const appDetails = (pkg: string) => native().appDetails(pkg);
+export const hasUsageAccess = async () => {
+  try {
+    return !!SwipeWipeMedia && (await SwipeWipeMedia.hasUsageAccess());
+  } catch {
+    return false;
+  }
+};
+export const openUsageAccess = () => native().openUsageAccess();
 
 export const albumWord = (mode: Mode) => (mode === 'files' ? 'folder' : 'album');

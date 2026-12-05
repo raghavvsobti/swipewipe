@@ -14,6 +14,16 @@ export type NativeFile = {
   duration?: number;
 };
 
+export type NativeApp = {
+  id: string;
+  label: string;
+  version: string;
+  installed: number;
+  updated: number;
+  size: number;
+  lastUsed: number;
+};
+
 export type NativeFolder = { id: string; path: string; title: string; count: number };
 
 export type OfficeText =
@@ -37,6 +47,14 @@ type SwipeWipeMediaModule = {
     folder: string | null,
   ): Promise<{ items: NativeFile[]; hasMore: boolean; total: number }>;
   mediaBySize(onlyVideo: boolean, offset: number, limit: number): Promise<{ items: NativeFile[]; hasMore: boolean; total: number }>;
+  listApps(): Promise<NativeApp[]>;
+  appIcon(pkg: string, size: number): Promise<string | null>;
+  launchApp(pkg: string): Promise<boolean>;
+  appDetails(pkg: string): Promise<void>;
+  hasUsageAccess(): Promise<boolean>;
+  openUsageAccess(): Promise<void>;
+  isInstalled(pkg: string): Promise<boolean>;
+  uninstallApp(pkg: string): Promise<boolean>;
   thumb(id: string, path: string, isVideo: boolean, size: number): Promise<string | null>;
   rkRead(key: string): Promise<string | null>;
   mediaPaths(ids: string[]): Promise<Record<string, { path: string; size: number }>>;

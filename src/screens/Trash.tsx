@@ -10,7 +10,7 @@ import { PhotoGrid } from '../components/PhotoGrid';
 import { SelectionBar, SelectionHeader } from '../components/SelectionBar';
 import type { Item } from '../media';
 import { useMode } from '../mode';
-import { deleteMany } from '../source';
+import { removeItems } from '../source';
 import { useStore } from '../store';
 import { colors, formatBytes, gradients } from '../theme';
 
@@ -33,14 +33,15 @@ export function Trash({ onBack }: { onBack: () => void }) {
     setBusy(true);
     setMsg('');
     setSelected(new Set());
-    const ok = await deleteMany(mode, items);
+    const gone = await removeItems(mode, items).catch(() => [] as Item[]);
     setBusy(false);
-    if (ok) {
+    if (gone.length) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      store.onDeleted(items);
-      setFreed({ bytes: items.reduce((a, i) => a + (i.size || 0), 0), count: items.length });
+      store.onDeleted(gone);
+      setFreed({ bytes: gone.reduce((a, i) => a + (i.size || 0), 0), count: gone.length });
+      if (gone.length < items.length) setMsg(`${items.length - gone.length} stayed in the trash.`);
     } else {
-      setMsg('Delete cancelled. Your items stay in the trash.');
+      setMsg(mode === 'apps' ? 'Nothing uninstalled. Your apps stay in the trash.' : 'Delete cancelled. Your items stay in the trash.');
     }
   };
 
@@ -112,7 +113,7 @@ export function Trash({ onBack }: { onBack: () => void }) {
           <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
             {!!msg && <Text style={styles.msg}>{msg}</Text>}
             <GradientButton
-              label={busy ? 'Deleting…' : `Delete ${store.trash.length} · ${formatBytes(total)}`}
+              label={busy ? (mode === 'apps' ? 'Uninstalling…' : 'Deleting…') : `${mode === 'apps' ? 'Uninstall' : 'Delete'} ${store.trash.length} · ${formatBytes(total)}`}
               icon="flame"
               colorsList={gradients.del}
               onPress={() => empty()}

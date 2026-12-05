@@ -17,6 +17,7 @@ import type { VideoPlayer } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { Backdrop, FullPhoto } from './Media';
 import { FileCardFace } from './FileView';
+import { AppCardFace } from './AppView';
 
 export type Dir = 'left' | 'right' | 'up';
 export type CardHandle = { swipe: (dir: Dir) => void };
@@ -155,7 +156,9 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View style={[styles.card, { zIndex: 10 - depth }, cardStyle]}>
-        {item.isFile ? (
+        {item.isApp ? (
+          <AppCardFace item={item} />
+        ) : item.isFile ? (
           <FileCardFace item={item} />
         ) : (
           <>
@@ -207,13 +210,14 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
           </View>
         )}
 
+        {!item.isApp && (
         <View style={styles.meta} pointerEvents="none">
           <Text style={styles.date}>{formatDate(item.creationTime)}</Text>
           <View style={styles.row}>
             <View style={styles.pill}>
               <Text style={styles.pillText}>{formatBytes(size)}</Text>
             </View>
-            {!item.isFile && (
+            {!item.isFile && !item.isApp && (
               <View style={styles.pill}>
                 <Text style={styles.pillText}>
                   {item.width}×{item.height}
@@ -221,10 +225,11 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
               </View>
             )}
             <View style={styles.pill}>
-              <Text style={styles.pillText}>{item.isFile ? 'Tap to read' : item.isVideo ? 'Tap to play' : 'Tap to expand'}</Text>
+              <Text style={styles.pillText}>{item.isApp ? 'Tap for details' : item.isFile ? 'Tap to read' : item.isVideo ? 'Tap to play' : 'Tap to expand'}</Text>
             </View>
           </View>
         </View>
+        )}
       </Animated.View>
     </GestureDetector>
   );

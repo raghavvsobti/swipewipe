@@ -7,6 +7,7 @@ import { shareItem, type Item } from '../media';
 import { useMode } from '../mode';
 import { openExternal } from '../source';
 import { FileViewer } from './FileView';
+import { AppViewer } from './AppView';
 import { colors, formatBytes, formatDate } from '../theme';
 import { useSharedVideo, VideoLayer } from './Media';
 import { VideoThumb } from './VideoThumb';
@@ -25,10 +26,11 @@ type Props = {
   index: number | null;
   onClose: (lastIndex: number) => void;
   actions?: ViewerAction[];
+  onUninstall?: (item: Item) => void;
 };
 
 /** Full-screen gallery viewer: swipe or tap arrows to move, pinch or double-tap to zoom. */
-export function Viewer({ items, index, onClose, actions }: Props) {
+export function Viewer({ items, index, onClose, actions, onUninstall }: Props) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [cur, setCur] = useState(index ?? 0);
@@ -101,7 +103,9 @@ export function Viewer({ items, index, onClose, actions }: Props) {
             }}
             renderItem={({ item: it, index: i }) => (
               <View style={{ width, height }}>
-                {it.isFile ? (
+                {it.isApp ? (
+                  <AppViewer item={it} width={width} height={height} onUninstall={onUninstall} />
+                ) : it.isFile ? (
                   <FileViewer
                     item={it}
                     width={width}
@@ -154,7 +158,7 @@ export function Viewer({ items, index, onClose, actions }: Props) {
             <View style={{ flex: 1 }}>
               <Text style={styles.date}>{formatDate(item.creationTime)}</Text>
               <Text style={styles.meta} numberOfLines={1}>
-                {cur + 1} of {items.length} · {formatBytes(item.size)} · {item.width}×{item.height}
+                {cur + 1} of {items.length} · {formatBytes(item.size)}{item.width > 0 ? ` · ${item.width}×${item.height}` : ''}
               </Text>
             </View>
             {item.isVideo && (

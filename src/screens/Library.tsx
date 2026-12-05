@@ -14,7 +14,7 @@ import { describeError, ML, type Item } from '../media';
 import { useMode } from '../mode';
 import {
   albumItems as fetchAlbumItems,
-  deleteMany,
+  removeItems,
   listAlbums,
   moveTo,
   renameAlbum,
@@ -216,7 +216,7 @@ export function Library({ onBack }: { onBack: () => void }) {
             setBusy(true);
             try {
               const items = await fetchAlbumItems(mode, a);
-              const ok = await deleteMany(mode, items);
+              const ok = (await removeItems(mode, items)).length > 0;
               if (ok) {
                 store.onDeleted(items);
                 setMsg(`Deleted "${a.title}" and ${items.length} items.`);
@@ -278,10 +278,10 @@ export function Library({ onBack }: { onBack: () => void }) {
     const items = selItems;
     setBusy(true);
     try {
-      const ok = await deleteMany(mode, items);
-      if (ok) {
-        store.onDeleted(items);
-        afterBulk(`${items.length} deleted`);
+      const gone = await removeItems(mode, items);
+      if (gone.length) {
+        store.onDeleted(gone);
+        afterBulk(`${gone.length} ${mode === 'apps' ? 'uninstalled' : 'deleted'}`);
         if (album) loadAlbumItems(album);
       } else setMsg('Delete cancelled.');
     } finally {
@@ -301,7 +301,7 @@ export function Library({ onBack }: { onBack: () => void }) {
       store.trashMany(selItems);
       afterBulk(`${selItems.length} sent to trash`);
     } },
-    { label: 'Delete now', icon: 'flame', color: colors.del, onPress: deleteNow },
+    { label: mode === 'apps' ? 'Uninstall' : 'Delete now', icon: 'flame', color: colors.del, onPress: deleteNow },
     ...(section === 'lists'
       ? [{ label: tab === FAV ? 'Unfavorite' : 'Remove', icon: 'remove-circle-outline' as const, onPress: () => {
           store.untagMany(tab, selItems.map((i) => i.id));
@@ -381,7 +381,7 @@ export function Library({ onBack }: { onBack: () => void }) {
 
       {!selecting && !(section === 'albums' && album) && (
         <View style={styles.segment}>
-          {(['lists', 'albums'] as Section[]).map((s) => (
+          {(mode === 'apps' ? (['lists'] as Section[]) : (['lists', 'albums'] as Section[])).map((s) => (
             <Pressable
               key={s}
               onPress={() => { tap(); setSection(s); setAlbum(null); }}
@@ -459,6 +459,7 @@ export function Library({ onBack }: { onBack: () => void }) {
               <View />
             ) : (
               <View>
+                {mode !== 'apps' && (
                 <View style={styles.autoRow}>
                   <Ionicons name="images-outline" size={18} color={colors.accent} />
                   <View style={{ flex: 1 }}>
@@ -475,7 +476,8 @@ export function Library({ onBack }: { onBack: () => void }) {
                     thumbColor="#fff"
                   />
                 </View>
-                {data.length > 0 && (
+                )}
+                {mode !== 'apps' && data.length > 0 && (
                   <View style={styles.syncBox}>
                     {pendingSync.length > 0 ? (
                       <GradientButton
@@ -553,7 +555,20 @@ export function Library({ onBack }: { onBack: () => void }) {
 
       {selecting && <SelectionBar actions={barActions} />}
 
-      <Viewer items={data} index={open} onClose={() => setOpen(null)} actions={viewerActions} />
+      <Viewer
+        items={data}
+        index={open}
+        onClose={() => setOpen(null)}
+        actions={viewerActions}
+        onUninstall={async (it) => {
+          const gone = await removeItems('apps', [it]);
+          if (gone.length) {
+            store.onDeleted(gone);
+            setOpen(null);
+            setMsg(`${it.filename} uninstalled`);
+          }
+        }}
+      />
       <OrganizeSheet
         visible={organizing}
         count={selItems.length}

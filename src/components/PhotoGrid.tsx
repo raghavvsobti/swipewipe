@@ -10,6 +10,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import type { Item } from '../media';
 import { colors, formatDuration } from '../theme';
 import { FileThumb } from './FileView';
+import { AppThumb } from './AppView';
 import { VideoThumb } from './VideoThumb';
 
 type Props = {
@@ -32,6 +33,7 @@ let savedCols = 3;
 
 /** Height over width, so every tile keeps its own shape and nothing is cropped. */
 function ratio(item: Item): number {
+  if (item.isApp) return 1.15;
   if (item.isFile) return 1.3;
   if (item.width > 0 && item.height > 0) return Math.min(3, Math.max(0.3, item.height / item.width));
   return 1;
@@ -151,7 +153,7 @@ export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum
               const p = layout.pos.at(index);
               if (!p || p.y + p.h < from || p.y > to) return null;
               const on = selected.has(item.id);
-              const known = item.isFile || (item.width > 0 && item.height > 0);
+              const known = item.isFile || item.isApp || (item.width > 0 && item.height > 0);
               const radius = cols >= 5 ? 6 : 12;
               return (
                 <Pressable
@@ -167,7 +169,9 @@ export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum
                     { left: p.x, top: p.y, width: p.w, height: p.h, opacity: pressed ? 0.75 : 1, borderRadius: radius },
                   ]}
                 >
-                  {item.isFile ? (
+                  {item.isApp ? (
+                    <AppThumb item={item} />
+                  ) : item.isFile ? (
                     <FileThumb item={item} />
                   ) : item.isVideo ? (
                     <VideoThumb item={item} size={cols <= 2 ? 512 : 320} />

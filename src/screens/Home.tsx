@@ -27,6 +27,12 @@ type Props = {
   setMode: (m: Mode) => void;
 };
 
+const MODES: { id: Mode; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'photos', label: 'Photos', icon: 'images' },
+  { id: 'files', label: 'Files', icon: 'document-text' },
+  { id: 'apps', label: 'Apps', icon: 'apps' },
+];
+
 const dirFor: Record<Action, Dir> = { trash: 'left', keep: 'right', tag: 'right', album: 'right', fav: 'up' };
 
 export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, openDupes, openProgress, openSettings, setMode }: Props) {
@@ -242,19 +248,19 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       </View>
 
       <View style={styles.toolRow}>
-        {config.filesMode ? (
+        {config.filesMode || config.appsMode ? (
           <View style={styles.modeRow}>
-            {(['photos', 'files'] as Mode[]).map((m) => (
-              <Pressable key={m} onPress={() => { tap(); setMode(m); }} style={[styles.modeBtn, mode === m && styles.modeOn]}>
-                <Ionicons name={m === 'photos' ? 'images' : 'document-text'} size={15} color={mode === m ? '#fff' : colors.muted} />
-                <Text style={[styles.modeText, mode === m && { color: '#fff' }]}>{m === 'photos' ? 'Photos' : 'Files'}</Text>
+            {MODES.filter((m) => (m.id === 'files' ? config.filesMode : m.id === 'apps' ? config.appsMode : true)).map((m) => (
+              <Pressable key={m.id} onPress={() => { tap(); setMode(m.id); }} style={[styles.modeBtn, mode === m.id && styles.modeOn]}>
+                <Ionicons name={m.icon} size={14} color={mode === m.id ? '#fff' : colors.muted} />
+                <Text style={[styles.modeText, mode === m.id && { color: '#fff' }]}>{m.label}</Text>
               </Pressable>
             ))}
           </View>
         ) : (
           <View style={{ flex: 1 }} />
         )}
-        {config.duplicates && <RoundButton icon="copy-outline" size={42} color={colors.keep2} onPress={() => { tap(); openDupes(); }} />}
+        {config.duplicates && mode !== 'apps' && <RoundButton icon="copy-outline" size={42} color={colors.keep2} onPress={() => { tap(); openDupes(); }} />}
         <RoundButton icon="albums-outline" size={42} color={colors.gold} onPress={() => { tap(); openLibrary(); }} badge={store.favorites.length} badgeColor={colors.gold} />
         <RoundButton icon="trash-outline" size={42} color={colors.del} onPress={() => { tap(); openTrash(); }} badge={store.trash.length} />
       </View>

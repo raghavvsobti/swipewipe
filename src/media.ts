@@ -3,6 +3,7 @@ import { Album as NAlbum, Asset as NAsset } from 'expo-media-library';
 import { File } from 'expo-file-system';
 import * as FSLegacy from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import { Share } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 import SwipeWipeMedia from '../modules/swipewipe-media';
 import { monthKey } from './theme';
@@ -22,6 +23,11 @@ export type Item = {
   isFile?: boolean;
   kind?: string;
   mime?: string | null;
+  /** Apps mode: id is the package name. */
+  isApp?: boolean;
+  version?: string;
+  updated?: number;
+  lastUsed?: number;
 };
 
 export type Filter =
@@ -30,6 +36,7 @@ export type Filter =
   | { kind: 'screenshots' }
   | { kind: 'videos' }
   | { kind: 'largest' }
+  | { kind: 'unused' }
   | { kind: 'type'; type: string }
   | { kind: 'month'; key: string };
 
@@ -375,6 +382,10 @@ export function mimeFor(item: Item): string {
 }
 
 export async function shareItem(item: Item): Promise<void> {
+  if (item.isApp) {
+    await Share.share({ message: `${item.filename}: https://play.google.com/store/apps/details?id=${item.id}` });
+    return;
+  }
   const uri = item.uri.startsWith('file://') ? item.uri : `file://${item.uri}`;
   const opts = { mimeType: mimeFor(item), dialogTitle: 'Share with' };
   try {

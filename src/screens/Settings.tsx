@@ -6,6 +6,7 @@ import { tap } from '../components/ui';
 import { useConfig, type Config } from '../config';
 import { describeError, mergeDuplicateAlbums } from '../media';
 import { askPermission, sendTest } from '../reminders';
+import { openUsageAccess } from '../source';
 import { useStore } from '../store';
 import { colors } from '../theme';
 
@@ -35,7 +36,8 @@ const SECTIONS: { title: string; rows: { key: BoolKey; label: string; note: stri
   {
     title: 'Features',
     rows: [
-      { key: 'filesMode', label: 'Files mode', note: 'Photos / Files switch for PDFs and documents', icon: 'document-text' },
+      { key: 'filesMode', label: 'Files mode', note: 'Swipe PDFs and documents', icon: 'document-text' },
+      { key: 'appsMode', label: 'Apps mode', note: 'Swipe installed apps to keep or uninstall', icon: 'apps' },
       { key: 'duplicates', label: 'Duplicates finder', note: 'Copy button on the home screen', icon: 'copy' },
       { key: 'tutorialOnLaunch', label: 'Tutorial for new installs', note: 'Shows the walkthrough the first time', icon: 'school' },
     ],
@@ -168,6 +170,10 @@ export function Settings({ onBack }: { onBack: () => void }) {
               <Row icon="play" label="Replay tutorial" note="Watch the walkthrough again" />
             </Pressable>
             <View style={styles.sep} />
+            <Pressable onPress={() => { tap(); openUsageAccess().catch(() => {}); }}>
+              <Row icon="analytics" label="Usage access for apps" note="Lets Apps mode sort by least used. Turn on SwipeWipe in the list." />
+            </Pressable>
+            <View style={styles.sep} />
             <Pressable onPress={merge} disabled={busy}>
               <Row icon="git-merge" label="Merge duplicate albums" note="Albums with the same name become one. Android asks once per album.">
                 {busy && <ActivityIndicator color={colors.accent} />}
@@ -180,7 +186,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
           </View>
         </View>
 
-        <Text style={styles.version}>SwipeWipe 1.9 · everything stays on your phone</Text>
+        <Text style={styles.version}>SwipeWipe 1.10 · everything stays on your phone</Text>
       </ScrollView>
     </View>
   );

@@ -39,6 +39,10 @@ An animated walkthrough runs on first launch (Skip any time, replay in Settings)
 
 A Photos / Files switch on the home screen. Files mode swipes through PDFs, Word, Excel, PowerPoint, text, ZIPs, APKs and eBooks. It needs Android's "All files access". PDFs render page by page with zoom; Office files show their text, slides and first sheet; text files show in full. Files keep their own favorites, categories, trash and folders (Documents/<name>).
 
+## Apps mode
+
+Swipe installed apps (user apps with a launcher icon). Filters: Newest, Least used (needs Usage access), Largest, Oldest. Cards show icon, version, install and update dates, last use and size. Left sends to trash; emptying it opens Android's uninstall dialog for each app in turn. Apps keep their own favorites and categories (Social, Games, Work, Finance, Shopping, Travel, Tools, Entertainment). Uses QUERY_ALL_PACKAGES and REQUEST_DELETE_PACKAGES, fine for sideloading; the Play Store limits both.
+
 ## Duplicates
 
 Finds exact copies (same size, then same bytes: full MD5 up to 20 MB, head + tail + size above that), marks every copy but the oldest, lets you change the marks, then asks for a review before sending them to the trash. One copy per group always stays.

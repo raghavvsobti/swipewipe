@@ -15,6 +15,7 @@ export type Action = 'trash' | 'keep' | 'fav' | 'tag' | 'album';
 export type HistoryEntry = { item: Item; action: Action; cats?: string[] };
 
 export const DEFAULT_CATEGORIES = ['Travel', 'Family', 'Friends', 'Food', 'Pets', 'Documents', 'Memes'];
+export const APP_CATEGORIES = ['Social', 'Games', 'Work', 'Finance', 'Shopping', 'Travel', 'Tools', 'Entertainment'];
 export const FILE_CATEGORIES = ['Work', 'Bills', 'Receipts', 'Study', 'IDs', 'Travel', 'Personal'];
 export const FAV_LIST = '__fav__';
 

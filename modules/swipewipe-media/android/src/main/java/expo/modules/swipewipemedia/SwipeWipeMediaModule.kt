@@ -39,6 +39,19 @@ class WriteRequestContract : AppContextActivityResultContract<WriteInput, Boolea
     resultCode == Activity.RESULT_OK
 }
 
+data class UninstallInput(val pkg: String) : Serializable
+
+class UninstallContract : AppContextActivityResultContract<UninstallInput, Boolean> {
+  override fun createIntent(context: Context, input: UninstallInput): Intent {
+    @Suppress("DEPRECATION")
+    return Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:${input.pkg}"))
+      .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+  }
+
+  override fun parseResult(input: UninstallInput, resultCode: Int, intent: Intent?): Boolean =
+    resultCode == Activity.RESULT_OK
+}
+
 class DeniedException : CodedException("ERR_DENIED", "User did not grant write access", null)
 class UnsupportedException : CodedException("ERR_UNSUPPORTED", "Needs Android 11 or newer", null)
 
@@ -49,6 +62,7 @@ class UnsupportedException : CodedException("ERR_UNSUPPORTED", "Needs Android 11
  */
 class SwipeWipeMediaModule : Module() {
   private var writeLauncher: AppContextActivityResultLauncher<WriteInput, Boolean>? = null
+  private var uninstallLauncher: AppContextActivityResultLauncher<UninstallInput, Boolean>? = null
 
   private val context: Context
     get() = appContext.reactContext ?: throw CodedException("ERR_CONTEXT", "No context", null)
@@ -58,6 +72,34 @@ class SwipeWipeMediaModule : Module() {
 
     RegisterActivityContracts {
       writeLauncher = registerForActivityResult(WriteRequestContract())
+      uninstallLauncher = registerForActivityResult(UninstallContract())
+    }
+
+    // ----- apps mode -----
+
+    AsyncFunction("listApps") Coroutine { ->
+      withContext(Dispatchers.IO) { AppOps.list(context) }
+    }
+
+    AsyncFunction("appIcon") Coroutine { pkg: String, size: Int ->
+      withContext(Dispatchers.IO) { AppOps.icon(context, pkg, size) }
+    }
+
+    AsyncFunction("launchApp") { pkg: String -> AppOps.launch(context, pkg) }
+
+    AsyncFunction("appDetails") { pkg: String -> AppOps.details(context, pkg) }
+
+    AsyncFunction("hasUsageAccess") { AppOps.hasUsageAccess(context) }
+
+    AsyncFunction("openUsageAccess") { AppOps.openUsageSettings(context) }
+
+    AsyncFunction("isInstalled") { pkg: String -> AppOps.isInstalled(context, pkg) }
+
+    /** Shows Android's uninstall dialog; true when the app is gone afterwards. */
+    AsyncFunction("uninstallApp") Coroutine { pkg: String ->
+      val launcher = uninstallLauncher ?: throw CodedException("ERR_LAUNCHER", "Launcher not ready", null)
+      launcher.launch(UninstallInput(pkg))
+      !AppOps.isInstalled(context, pkg)
     }
 
     Events("onScanProgress")
