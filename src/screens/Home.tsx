@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
+import * as Haptics from '../haptics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,8 @@ import { Viewer } from '../components/Viewer';
 import { useSharedVideo } from '../components/Media';
 import { describeError, getAlbumTitles, shareItem, type Filter, type Item } from '../media';
 import { useMode, type Mode } from '../mode';
+import { useConfig } from '../config';
+import { StreakChip } from '../components/Streak';
 import { filtersFor, folderOf, loadPage, moveTo, openExternal } from '../source';
 import { FAV_LIST, useStore, type Action } from '../store';
 import { colors, formatBytes, gradients, monthLabel } from '../theme';
@@ -21,13 +23,16 @@ type Props = {
   openMonths: () => void;
   openLibrary: () => void;
   openDupes: () => void;
+  openProgress: () => void;
+  openSettings: () => void;
   setMode: (m: Mode) => void;
 };
 
 const dirFor: Record<Action, Dir> = { trash: 'left', keep: 'right', tag: 'right', album: 'right', fav: 'up' };
 
-export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, openDupes, setMode }: Props) {
+export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, openDupes, openProgress, openSettings, setMode }: Props) {
   const mode = useMode();
+  const { config } = useConfig();
   const insets = useSafeAreaInsets();
   const store = useStore();
   const [queue, setQueue] = useState<Item[]>([]);
@@ -204,7 +209,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   const same = (a: Filter, b: Filter) => a.kind === b.kind && (a.kind !== 'type' || (b.kind === 'type' && a.type === b.type));
 
   const top3 = visible.slice(offset, offset + 3);
-  const deckPlayer = useSharedVideo(top3[0], true, viewIndex === null && !organizing);
+  const deckPlayer = useSharedVideo(top3[0], true, config.autoplayVideos && viewIndex === null && !organizing);
   const canPrev = offset > 0;
   const canNext = offset < visible.length - 1;
   const goPrev = () => {
@@ -228,24 +233,32 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
           <Text style={styles.logo}>
             Swipe<Text style={{ color: colors.del }}>Wipe</Text>
           </Text>
-          <Text style={styles.sub} numberOfLines={1}>
-            {formatBytes(store.stats.freedBytes)} freed · {store.stats.deletedCount} wiped · {store.stats.keptCount} kept
-          </Text>
+          {config.storageStats && (
+            <Text style={styles.sub} numberOfLines={1}>
+              {formatBytes(store.stats.freedBytes)} freed · {store.stats.deletedCount} wiped · {store.stats.keptCount} kept
+            </Text>
+          )}
         </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <RoundButton icon="copy-outline" size={46} color={colors.keep2} onPress={() => { tap(); openDupes(); }} />
-          <RoundButton icon="albums-outline" size={46} color={colors.gold} onPress={() => { tap(); openLibrary(); }} badge={store.favorites.length} badgeColor={colors.gold} />
-          <RoundButton icon="trash-outline" size={46} color={colors.del} onPress={() => { tap(); openTrash(); }} badge={store.trash.length} />
-        </View>
+        {config.streaks && <StreakChip onPress={openProgress} />}
+        <RoundButton icon="settings-outline" size={40} color={colors.muted} onPress={() => { tap(); openSettings(); }} />
       </View>
 
-      <View style={styles.modeRow}>
-        {(['photos', 'files'] as Mode[]).map((m) => (
-          <Pressable key={m} onPress={() => { tap(); setMode(m); }} style={[styles.modeBtn, mode === m && styles.modeOn]}>
-            <Ionicons name={m === 'photos' ? 'images' : 'document-text'} size={15} color={mode === m ? '#fff' : colors.muted} />
-            <Text style={[styles.modeText, mode === m && { color: '#fff' }]}>{m === 'photos' ? 'Photos' : 'Files'}</Text>
-          </Pressable>
-        ))}
+      <View style={styles.toolRow}>
+        {config.filesMode ? (
+          <View style={styles.modeRow}>
+            {(['photos', 'files'] as Mode[]).map((m) => (
+              <Pressable key={m} onPress={() => { tap(); setMode(m); }} style={[styles.modeBtn, mode === m && styles.modeOn]}>
+                <Ionicons name={m === 'photos' ? 'images' : 'document-text'} size={15} color={mode === m ? '#fff' : colors.muted} />
+                <Text style={[styles.modeText, mode === m && { color: '#fff' }]}>{m === 'photos' ? 'Photos' : 'Files'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : (
+          <View style={{ flex: 1 }} />
+        )}
+        {config.duplicates && <RoundButton icon="copy-outline" size={42} color={colors.keep2} onPress={() => { tap(); openDupes(); }} />}
+        <RoundButton icon="albums-outline" size={42} color={colors.gold} onPress={() => { tap(); openLibrary(); }} badge={store.favorites.length} badgeColor={colors.gold} />
+        <RoundButton icon="trash-outline" size={42} color={colors.del} onPress={() => { tap(); openTrash(); }} badge={store.trash.length} />
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flexGrow: 0 }}>
@@ -291,9 +304,10 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
                 onSwiped={onSwiped}
                 onOpen={(it) => setViewIndex(Math.max(0, visible.indexOf(it)))}
                 player={depth === 0 ? deckPlayer : undefined}
-                albumName={item.isFile ? folderOf(item) : item.albumId ? titles[item.albumId] : undefined}
-                cats={store.catsOf(item.id)}
-                fav={store.isFav(item.id)}
+                albumName={!config.cardBadges ? undefined : item.isFile ? folderOf(item) : item.albumId ? titles[item.albumId] : undefined}
+                cats={config.cardBadges ? store.catsOf(item.id) : undefined}
+                fav={config.cardBadges && store.isFav(item.id)}
+                allowUp={config.swipeUpFavorite}
                 ref={depth === 0 ? topRef : undefined}
               />
             );
@@ -306,7 +320,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         )}
       </View>
 
-      {top3.length > 0 && (
+      {config.prevNext && top3.length > 0 && (
         <View style={styles.navRow}>
           <Pressable onPress={goPrev} disabled={!canPrev} style={[styles.navBtn, !canPrev && styles.navOff]}>
             <Ionicons name="chevron-back" size={18} color={colors.text} />
@@ -324,13 +338,13 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       )}
 
       <View style={styles.actions}>
-        <RoundButton icon="arrow-undo" size={46} color={colors.keep2} disabled={!store.canUndo} onPress={doUndo} />
+        {config.undo && <RoundButton icon="arrow-undo" size={46} color={colors.keep2} disabled={!store.canUndo} onPress={doUndo} />}
         <RoundButton icon="close" size={70} color={colors.del} disabled={!top3.length} onPress={() => doSwipe('left')} />
-        <RoundButton icon="star" size={54} color={colors.gold} disabled={!top3.length} onPress={() => doSwipe('up')} />
+        {config.swipeUpFavorite && <RoundButton icon="star" size={54} color={colors.gold} disabled={!top3.length} onPress={() => doSwipe('up')} />}
         <RoundButton icon="heart" size={70} color={colors.keep} disabled={!top3.length} onPress={() => doSwipe('right')} />
         <RoundButton icon="folder-open" size={46} color={colors.accent} disabled={!top3.length} onPress={() => { tap(); setOrganizing(true); }} />
       </View>
-      <Text style={styles.hint}>← wipe · ↑ favorite · keep →</Text>
+      <Text style={styles.hint}>{config.swipeUpFavorite ? '← wipe · ↑ favorite · keep →' : '← wipe · keep →'}</Text>
 
       <Viewer
         items={visible}
@@ -350,10 +364,10 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  toolRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginTop: 12 },
   modeRow: {
+    flex: 1,
     flexDirection: 'row',
-    marginHorizontal: 20,
-    marginTop: 12,
     padding: 4,
     borderRadius: 14,
     backgroundColor: colors.surface,

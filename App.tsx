@@ -7,6 +7,13 @@ import { AppState, BackHandler, Pressable, StyleSheet, Text, View } from 'react-
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GradientButton } from './src/components/ui';
+import { ActivityProvider, useActivity } from './src/activity';
+import { CelebrationHost } from './src/components/Streak';
+import { Tutorial } from './src/components/Tutorial';
+import { ConfigProvider, useConfig } from './src/config';
+import { planReminders } from './src/reminders';
+import { Progress } from './src/screens/Progress';
+import { Settings } from './src/screens/Settings';
 import { ML, type Filter } from './src/media';
 import { ModeProvider, type Mode } from './src/mode';
 import { Duplicates } from './src/screens/Duplicates';
@@ -20,7 +27,7 @@ import { FILE_CATEGORIES, StoreProvider } from './src/store';
 import { colors, gradients } from './src/theme';
 
 type Perm = 'unknown' | 'granted' | 'limited' | 'denied' | 'ask';
-type Screen = 'home' | 'trash' | 'months' | 'library' | 'dupes';
+type Screen = 'home' | 'trash' | 'months' | 'library' | 'dupes' | 'progress' | 'settings';
 const MODE_KEY = 'swipewipe:mode';
 
 export default function App() {
@@ -42,6 +49,9 @@ export default function App() {
       <SafeAreaProvider>
         <LinearGradient colors={gradients.bg} style={StyleSheet.absoluteFill} />
         <StatusBar style="light" />
+        <ConfigProvider>
+        <ActivityProvider>
+        <ReminderPlanner />
         {mode && (
           <ModeProvider mode={mode}>
             {/* Each mode keeps its own lists, categories and trash. */}
@@ -54,12 +64,21 @@ export default function App() {
             </StoreProvider>
           </ModeProvider>
         )}
+        <CelebrationHost />
+        <TutorialGate />
+        </ActivityProvider>
+        </ConfigProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
 
 function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
+  const { config } = useConfig();
+  // Files mode switched off in Settings: fall back to photos.
+  useEffect(() => {
+    if (!config.filesMode && mode === 'files') setMode('photos');
+  }, [config.filesMode, mode, setMode]);
   const [perm, setPerm] = useState<Perm>('unknown');
   const [screen, setScreen] = useState<Screen>('home');
   const [filter, setFilter] = useState<Filter>({ kind: 'recent' });
@@ -125,11 +144,15 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
           openMonths={() => setScreen('months')}
           openLibrary={() => setScreen('library')}
           openDupes={() => setScreen('dupes')}
-          setMode={setMode}
+          openProgress={() => setScreen('progress')}
+          openSettings={() => setScreen('settings')}
+          setMode={(m) => setMode(config.filesMode ? m : 'photos')}
         />
       )}
       {screen === 'trash' && <Trash onBack={() => setScreen('home')} />}
       {screen === 'library' && <Library onBack={() => setScreen('home')} />}
+      {screen === 'progress' && <Progress onBack={() => setScreen('home')} />}
+      {screen === 'settings' && <Settings onBack={() => setScreen('home')} />}
       {screen === 'dupes' && <Duplicates onBack={() => setScreen('home')} openTrash={() => setScreen('trash')} />}
       {screen === 'months' && (
         <Months
@@ -142,6 +165,29 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
       )}
     </View>
   );
+}
+
+/** Keeps the next two weeks of reminders in line with settings and today's progress. */
+function ReminderPlanner() {
+  const { config, ready } = useConfig();
+  const { streak, todayDone } = useActivity();
+  useEffect(() => {
+    if (!ready) return;
+    planReminders({
+      on: config.reminders,
+      hour: config.reminderHour,
+      minute: config.reminderMinute,
+      streak,
+      todayDone,
+      goal: config.dailyGoal,
+    });
+  }, [ready, config.reminders, config.reminderHour, config.reminderMinute, config.dailyGoal, streak, todayDone]);
+  return null;
+}
+
+function TutorialGate() {
+  const { showTutorial, markTutorialSeen } = useConfig();
+  return <Tutorial visible={showTutorial} onDone={markTutorialSeen} />;
 }
 
 /** Files mode needs Android's "All files access" before it sees documents. */

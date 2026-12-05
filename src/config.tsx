@@ -1,0 +1,108 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { setHapticsEnabled } from './haptics';
+
+/** Every feature a person can switch off. Defaults: everything on. */
+export type Config = {
+  haptics: boolean;
+  streaks: boolean;
+  levels: boolean;
+  confetti: boolean;
+  autoplayVideos: boolean;
+  swipeUpFavorite: boolean;
+  prevNext: boolean;
+  undo: boolean;
+  cardBadges: boolean;
+  filesMode: boolean;
+  duplicates: boolean;
+  storageStats: boolean;
+  tutorialOnLaunch: boolean;
+  dailyGoal: number;
+  reminders: boolean;
+  reminderHour: number;
+  reminderMinute: number;
+};
+
+export const DEFAULT_CONFIG: Config = {
+  haptics: true,
+  streaks: true,
+  levels: true,
+  confetti: true,
+  autoplayVideos: true,
+  swipeUpFavorite: true,
+  prevNext: true,
+  undo: true,
+  cardBadges: true,
+  filesMode: true,
+  duplicates: true,
+  storageStats: true,
+  tutorialOnLaunch: true,
+  dailyGoal: 10,
+  reminders: false,
+  reminderHour: 20,
+  reminderMinute: 0,
+};
+
+type Ctx = {
+  config: Config;
+  ready: boolean;
+  set: <K extends keyof Config>(key: K, value: Config[K]) => void;
+  reset: () => void;
+  tutorialSeen: boolean;
+  markTutorialSeen: () => void;
+  replayTutorial: () => void;
+  showTutorial: boolean;
+};
+
+const KEY = 'swipewipe:config';
+const TUTORIAL_KEY = 'swipewipe:tutorialSeen';
+const ConfigCtx = createContext<Ctx | null>(null);
+
+export function ConfigProvider({ children }: { children: React.ReactNode }) {
+  const [config, setConfig] = useState<Config>(DEFAULT_CONFIG);
+  const [ready, setReady] = useState(false);
+  const [tutorialSeen, setTutorialSeen] = useState(true);
+  const [forced, setForced] = useState(false);
+
+  useEffect(() => {
+    Promise.all([AsyncStorage.getItem(KEY), AsyncStorage.getItem(TUTORIAL_KEY)])
+      .then(([raw, seen]) => {
+        if (raw) setConfig({ ...DEFAULT_CONFIG, ...JSON.parse(raw) });
+        setTutorialSeen(seen === '1');
+      })
+      .catch(() => {})
+      .finally(() => setReady(true));
+  }, []);
+
+  useEffect(() => {
+    setHapticsEnabled(config.haptics);
+    if (ready) AsyncStorage.setItem(KEY, JSON.stringify(config)).catch(() => {});
+  }, [config, ready]);
+
+  const set = useCallback(<K extends keyof Config>(key: K, value: Config[K]) => {
+    setConfig((c) => ({ ...c, [key]: value }));
+  }, []);
+  const reset = useCallback(() => setConfig(DEFAULT_CONFIG), []);
+  const markTutorialSeen = useCallback(() => {
+    setTutorialSeen(true);
+    setForced(false);
+    AsyncStorage.setItem(TUTORIAL_KEY, '1').catch(() => {});
+  }, []);
+  const replayTutorial = useCallback(() => {
+    setForced(true);
+    setTutorialSeen(false);
+  }, []);
+  const showTutorial = ready && !tutorialSeen && (forced || config.tutorialOnLaunch);
+
+  const value = useMemo(
+    () => ({ config, ready, set, reset, tutorialSeen, markTutorialSeen, replayTutorial, showTutorial }),
+    [config, ready, set, reset, tutorialSeen, markTutorialSeen, replayTutorial, showTutorial],
+  );
+  return <ConfigCtx.Provider value={value}>{children}</ConfigCtx.Provider>;
+}
+
+export function useConfig() {
+  const v = useContext(ConfigCtx);
+  if (!v) throw new Error('ConfigProvider missing');
+  return v;
+}

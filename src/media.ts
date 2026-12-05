@@ -238,6 +238,48 @@ async function albumFolder(albumId: string): Promise<string | null> {
   }
 }
 
+const norm = (t: string) => t.normalize('NFC').trim().toLowerCase();
+const folderName = (t: string) => t.replace(/[\\/:*?"<>|]/g, ' ').trim().replace(/\.+$/, '');
+
+/** Items in albums named like `name` that do not sit in DCIM/<name> yet. */
+async function sameNameStragglers(name: string): Promise<Item[]> {
+  let albums: ML.Album[] = [];
+  try {
+    albums = await ML.getAlbumsAsync();
+  } catch {
+    return [];
+  }
+  const want = `/DCIM/${folderName(name)}/`;
+  const out: Item[] = [];
+  for (const a of albums.filter((x) => norm(x.title) === norm(name))) {
+    const items = await getAlbumItems(a.id);
+    out.push(...items.filter((i) => !decodeURIComponent(i.uri).includes(want)));
+  }
+  return out;
+}
+
+/** Merges every set of same-name albums into one DCIM/<name> album. Returns groups merged. */
+export async function mergeDuplicateAlbums(onGroup?: (name: string) => void): Promise<{ groups: number; moved: Moved }> {
+  if (!SwipeWipeMedia) throw new Error('Needs Android 11 or newer');
+  const albums = await ML.getAlbumsAsync();
+  const byName = new Map<string, ML.Album[]>();
+  for (const a of albums) byName.set(norm(a.title), [...(byName.get(norm(a.title)) ?? []), a]);
+  let groups = 0;
+  let moved: Moved = {};
+  for (const list of byName.values()) {
+    if (list.length < 2) continue;
+    const name = list.at(0)?.title ?? '';
+    onGroup?.(name);
+    const stragglers = await sameNameStragglers(name);
+    if (!stragglers.length) continue;
+    await SwipeWipeMedia.moveToFolder(stragglers.map((i) => i.id), name);
+    moved = { ...moved, ...(await refresh(stragglers)) };
+    groups++;
+  }
+  albumTitles = null;
+  return { groups, moved };
+}
+
 /**
  * Moves items into a real gallery album. The file moves, so no duplicate is made.
  * Returns the new id, uri and album for each old id.
@@ -246,11 +288,16 @@ export async function moveToAlbum(items: Item[], albumName: string, albumId?: st
   if (!items.length) return {};
   let out: Moved;
   if (SwipeWipeMedia) {
-    // Own native mover: DCIM/<name>, photos and videos together, ids stay the same.
-    const target = (albumId && (await albumFolder(albumId))) || albumName;
-    await SwipeWipeMedia.moveToFolder(items.map((i) => i.id), target);
+    // One album per name, always at DCIM/<name>: photos and videos together, ids stay the same.
+    // Any other album with the same name gets merged in during the same move (one confirm).
+    const titles = await getAlbumTitles();
+    const name = (albumId && titles[albumId]) || albumName;
+    const others = await sameNameStragglers(name);
+    const ids = new Set(items.map((i) => i.id));
+    const all = [...items, ...others.filter((o) => !ids.has(o.id))];
+    await SwipeWipeMedia.moveToFolder(all.map((i) => i.id), name);
     albumTitles = null;
-    return refresh(items);
+    return refresh(all);
   }
   try {
     out = await moveModern(items, albumName, albumId);

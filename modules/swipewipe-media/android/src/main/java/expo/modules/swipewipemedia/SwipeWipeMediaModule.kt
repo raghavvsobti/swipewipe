@@ -155,7 +155,9 @@ class SwipeWipeMediaModule : Module() {
       val relativePath = if (folder.contains('/')) folder.trimEnd('/') + "/" else dcimPath
       withContext(Dispatchers.IO) {
         var moved = 0
+        val oldDirs = HashSet<String>()
         for (uri in uris) {
+          dataPath(uri)?.let { p -> java.io.File(p).parentFile?.absolutePath?.let { oldDirs.add(it) } }
           val values = ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath) }
           try {
             if (resolver.update(uri, values, null, null) > 0) moved++
@@ -171,6 +173,14 @@ class SwipeWipeMediaModule : Module() {
             else "${name}_${System.currentTimeMillis()}"
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, unique)
             if (resolver.update(uri, values, null, null) > 0) moved++
+          }
+        }
+        // Remove folders left empty, so the gallery stops showing an empty album with the old name.
+        for (dir in oldDirs) {
+          try {
+            val d = java.io.File(dir)
+            if (d.isDirectory && (d.listFiles()?.isEmpty() == true)) d.delete()
+          } catch (e: Exception) {
           }
         }
         moved
@@ -202,6 +212,15 @@ class SwipeWipeMediaModule : Module() {
     }
     return null
   }
+
+  private fun dataPath(uri: Uri): String? =
+    try {
+      context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use {
+        if (it.moveToFirst()) it.getString(0) else null
+      }
+    } catch (e: Exception) {
+      null
+    }
 
   private fun displayName(uri: Uri): String? =
     context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {

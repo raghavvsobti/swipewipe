@@ -27,6 +27,14 @@ Clean your phone gallery with Tinder-style swipes. Left to wipe, right to keep.
 - Storage freed counter and a confetti finish
 - No login. Nothing leaves your phone.
 
+## Streaks, levels and reminders
+
+A daily goal (default 10 swipes) builds a Duolingo-style streak. The flame changes color as it grows (orange, red, purple, blue). Progress shows a month calendar shaded by activity with a mood face per day; tap a day for wiped, kept, deleted and freed. XP (wipe 2, keep 1, delete 3, 1 per MB freed) climbs an 11-rung ladder with level-up animations. Optional local daily reminder at a chosen time, skipped on days the goal is met.
+
+## Tutorial and settings
+
+An animated walkthrough runs on first launch (Skip any time, replay in Settings). Settings has a switch for every feature, the daily goal, the reminder time and a Merge duplicate albums tool.
+
 ## Files mode
 
 A Photos / Files switch on the home screen. Files mode swipes through PDFs, Word, Excel, PowerPoint, text, ZIPs, APKs and eBooks. It needs Android's "All files access". PDFs render page by page with zoom; Office files show their text, slides and first sheet; text files show in full. Files keep their own favorites, categories, trash and folders (Documents/<name>).

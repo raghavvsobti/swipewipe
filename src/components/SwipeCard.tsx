@@ -32,9 +32,10 @@ type Props = {
   albumName?: string;
   cats?: string[];
   fav?: boolean;
+  allowUp?: boolean;
 };
 
-export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, player, albumName, cats, fav }: Props) {
+export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, player, albumName, cats, fav, allowUp = true }: Props) {
   const { width, height } = useWindowDimensions();
   const threshold = width * 0.28;
   const upThreshold = height * 0.16;
@@ -89,7 +90,7 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
     onDeactivate: (e) => {
       'worklet';
       const absX = Math.abs(e.translationX);
-      const goUp = (e.translationY < -upThreshold || e.velocityY < -1100) && absX < threshold;
+      const goUp = allowUp && (e.translationY < -upThreshold || e.velocityY < -1100) && absX < threshold;
       const goRight = !goUp && (e.translationX > threshold || e.velocityX > 900);
       const goLeft = !goUp && (e.translationX < -threshold || e.velocityX < -900);
       if (goUp) {

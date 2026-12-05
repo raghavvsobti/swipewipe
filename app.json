@@ -2,7 +2,7 @@
   "expo": {
     "name": "SwipeWipe",
     "slug": "swipewipe",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.raghavvsobti.swipewipe",
-      "versionCode": 9,
+      "versionCode": 10,
       "adaptiveIcon": {
         "backgroundColor": "#7B61FF",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -55,6 +55,13 @@
           "android": {
             "enabled": false
           }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#FF7A45"
         }
       ]
     ]

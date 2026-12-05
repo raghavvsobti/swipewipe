@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useConfig } from '../config';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -48,8 +49,19 @@ function Piece({ i, w, h }: { i: number; w: number; h: number }) {
   );
 }
 
-export function Celebration({ bytes, count, onDone }: { bytes: number; count: number; onDone: () => void }) {
+export function Celebration({
+  bytes,
+  count,
+  onDone,
+  piecesOnly,
+}: {
+  bytes: number;
+  count: number;
+  onDone: () => void;
+  piecesOnly?: boolean;
+}) {
   const { width, height } = useWindowDimensions();
+  const { config } = useConfig();
   const s = useSharedValue(0.6);
   const o = useSharedValue(0);
   useEffect(() => {
@@ -59,10 +71,10 @@ export function Celebration({ bytes, count, onDone }: { bytes: number; count: nu
   const box = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scale: s.value }] }));
 
   return (
-    <View style={[StyleSheet.absoluteFill, styles.overlay]}>
-      {Array.from({ length: 60 }).map((_, i) => (
-        <Piece key={i} i={i} w={width} h={height} />
-      ))}
+    <View style={[StyleSheet.absoluteFill, piecesOnly ? null : styles.overlay]} pointerEvents={piecesOnly ? 'none' : 'auto'}>
+      {(piecesOnly || config.confetti) &&
+        Array.from({ length: 60 }).map((_, i) => <Piece key={i} i={i} w={width} h={height} />)}
+      {!piecesOnly && (
       <Animated.View style={[styles.box, box]}>
         <Text style={styles.emoji}>🎉</Text>
         <Text style={styles.big}>{formatBytes(bytes)}</Text>
@@ -70,6 +82,7 @@ export function Celebration({ bytes, count, onDone }: { bytes: number; count: nu
         <Text style={styles.sub}>{count} items wiped for good</Text>
         <GradientButton label="Keep swiping" icon="flash" colorsList={gradients.brand} onPress={onDone} style={{ marginTop: 24, alignSelf: 'stretch' }} />
       </Animated.View>
+      )}
     </View>
   );
 }

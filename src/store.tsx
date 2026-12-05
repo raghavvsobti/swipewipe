@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useActivity } from './activity';
 import type { Item, Moved } from './media';
 
 /**
@@ -70,6 +71,7 @@ export function StoreProvider({
   defaults?: string[];
 }) {
   const KEY = storageKey;
+  const { record } = useActivity();
   const [ready, setReady] = useState(false);
   const [kept, setKept] = useState<Set<string>>(new Set());
   const [trash, setTrash] = useState<Item[]>([]);
@@ -135,6 +137,7 @@ export function StoreProvider({
   const addTo = (list: Item[], item: Item) => (list.some((x) => x.id === item.id) ? list : [item, ...list]);
 
   const apply = useCallback((item: Item, action: Action, cats?: string[]) => {
+    record(action === 'trash' ? { wiped: 1 } : { kept: 1 });
     if (action === 'trash') {
       setTrash((t) => addTo(t, item));
     } else {
@@ -162,6 +165,7 @@ export function StoreProvider({
     setHistLen(history.current.length);
     if (!last) return null;
     const { item, action, cats } = last;
+    record(action === 'trash' ? { wiped: -1 } : { kept: -1 });
     if (action === 'trash') {
       setTrash((t) => t.filter((x) => x.id !== item.id));
     } else {
@@ -184,6 +188,7 @@ export function StoreProvider({
   const onDeleted = useCallback((items: Item[]) => {
     const ids = new Set(items.map((i) => i.id));
     const bytes = items.reduce((a, i) => a + (i.size || 0), 0);
+    record({ deleted: items.length, freed: bytes });
     const drop = (arr: Item[]) => arr.filter((x) => !ids.has(x.id));
     setTrash(drop);
     setFavorites(drop);
@@ -256,6 +261,7 @@ export function StoreProvider({
   }, []);
 
   const trashMany = useCallback((items: Item[]) => {
+    record({ wiped: items.length });
     setTrash((t) => items.reduce((acc, it) => addTo(acc, it), t));
   }, []);
 
@@ -265,6 +271,7 @@ export function StoreProvider({
   }, []);
 
   const tagMany = useCallback((items: Item[], cats: string[]) => {
+    record({ kept: items.length });
     for (const it of items) addKept(it.id, 1);
     setTagged((t) => {
       const n = { ...t };
@@ -275,6 +282,7 @@ export function StoreProvider({
   }, []);
 
   const favMany = useCallback((items: Item[]) => {
+    record({ kept: items.length });
     for (const it of items) addKept(it.id, 1);
     setFavorites((f) => items.reduce((acc, it) => addTo(acc, it), f));
   }, []);
