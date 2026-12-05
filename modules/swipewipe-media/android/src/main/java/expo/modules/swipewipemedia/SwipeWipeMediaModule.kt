@@ -92,6 +92,10 @@ class SwipeWipeMediaModule : Module() {
       withContext(Dispatchers.IO) { FileOps.mediaBySize(context, onlyVideo, offset, limit) }
     }
 
+    AsyncFunction("thumb") Coroutine { id: String, path: String, isVideo: Boolean, size: Int ->
+      withContext(Dispatchers.IO) { FileOps.thumb(context, id, path, isVideo, size) }
+    }
+
     AsyncFunction("rkRead") Coroutine { key: String ->
       withContext(Dispatchers.IO) { FileOps.rkRead(context, key) }
     }

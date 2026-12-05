@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -9,7 +8,9 @@ import { useMode } from '../mode';
 import { openExternal } from '../source';
 import { FileViewer } from './FileView';
 import { colors, formatBytes, formatDate } from '../theme';
-import { useSharedVideo, ViewerVideo } from './Media';
+import { useSharedVideo, VideoLayer } from './Media';
+import { VideoThumb } from './VideoThumb';
+import { useConfig } from '../config';
 import { Zoomable } from './Zoomable';
 
 export type ViewerAction = {
@@ -49,15 +50,29 @@ export function Viewer({ items, index, onClose, actions }: Props) {
     if (visible && cur > items.length - 1) setCur(Math.max(0, items.length - 1));
   }, [items.length, cur, visible]);
 
+  // Video only starts once a page has settled for a moment: fast flicking never loads big files.
+  const [settled, setSettled] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const { config } = useConfig();
+  useEffect(() => {
+    setSettled(false);
+    setPaused(!config.autoplayVideos);
+    const t = setTimeout(() => setSettled(true), 350);
+    return () => clearTimeout(t);
+  }, [cur, config.autoplayVideos]);
+
   const go = (i: number) => {
     if (i < 0 || i >= items.length) return;
+    setSettled(false);
     setCur(i);
     list.current?.scrollToIndex({ index: i, animated: true });
   };
 
   const item = items[cur];
   const close = () => onClose(cur);
-  const player = useSharedVideo(item, false, visible);
+  const playing = visible && settled && !!item?.isVideo && !paused;
+  const player = useSharedVideo(visible ? item : null, muted, playing);
   const mode = useMode();
 
   return (
@@ -78,7 +93,12 @@ export function Viewer({ items, index, onClose, actions }: Props) {
             initialNumToRender={1}
             maxToRenderPerBatch={2}
             extraData={cur}
-            onMomentumScrollEnd={(e) => setCur(Math.round(e.nativeEvent.contentOffset.x / width))}
+            onScrollBeginDrag={() => setSettled(false)}
+            onMomentumScrollEnd={(e) => {
+              const i = Math.round(e.nativeEvent.contentOffset.x / width);
+              if (i === cur) setSettled(true);
+              else setCur(i);
+            }}
             renderItem={({ item: it, index: i }) => (
               <View style={{ width, height }}>
                 {it.isFile ? (
@@ -92,11 +112,16 @@ export function Viewer({ items, index, onClose, actions }: Props) {
                     onOpenExternal={() => openExternal(mode, it).catch(() => {})}
                   />
                 ) : it.isVideo ? (
-                  i === cur ? (
-                    <ViewerVideo item={it} player={player} />
-                  ) : (
-                    <Image source={{ uri: it.uri }} style={StyleSheet.absoluteFill} contentFit="contain" />
-                  )
+                  <Pressable
+                    style={StyleSheet.absoluteFill}
+                    onPress={() => {
+                      if (i !== cur) return;
+                      setPaused((p) => !p);
+                      setChrome(true);
+                    }}
+                  >
+                    <VideoThumb item={it} size={1080} contentFit="contain" />
+                  </Pressable>
                 ) : (
                   <Zoomable
                     item={it}
@@ -112,6 +137,15 @@ export function Viewer({ items, index, onClose, actions }: Props) {
           />
         )}
 
+        {visible && <VideoLayer player={player} visible={playing} />}
+        {visible && item?.isVideo && paused && (
+          <View style={styles.playWrap} pointerEvents="box-none">
+            <Pressable onPress={() => { setPaused(false); setSettled(true); }} style={styles.playBtn}>
+              <Ionicons name="play" size={34} color="#fff" />
+            </Pressable>
+          </View>
+        )}
+
         {visible && item && chrome && (
           <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
             <Pressable onPress={close} hitSlop={12} style={styles.icon}>
@@ -123,6 +157,11 @@ export function Viewer({ items, index, onClose, actions }: Props) {
                 {cur + 1} of {items.length} · {formatBytes(item.size)} · {item.width}×{item.height}
               </Text>
             </View>
+            {item.isVideo && (
+              <Pressable onPress={() => setMuted((m) => !m)} hitSlop={12} style={styles.icon}>
+                <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={20} color="#fff" />
+              </Pressable>
+            )}
             <Pressable onPress={() => openExternal(mode, item).catch(() => {})} hitSlop={12} style={styles.icon}>
               <Ionicons name="open-outline" size={22} color="#fff" />
             </Pressable>
@@ -184,6 +223,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingBottom: 12,
     backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  playWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  playBtn: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingLeft: 4,
   },
   icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
   date: { color: '#fff', fontSize: 16, fontWeight: '800' },

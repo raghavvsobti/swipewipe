@@ -9,6 +9,7 @@ import { PhotoGrid } from '../components/PhotoGrid';
 import { SelectionBar, SelectionHeader, type BarAction } from '../components/SelectionBar';
 import { Chip, GradientButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
+import { VideoThumb } from '../components/VideoThumb';
 import { describeError, ML, type Item } from '../media';
 import { useMode } from '../mode';
 import {
@@ -577,7 +578,10 @@ function AlbumRow({ album, onPress, onMenu }: { album: Album; onPress: () => voi
   useEffect(() => {
     if (mode === 'files') return;
     ML.getAssetsAsync({ album: album.id, first: 1, mediaType: [ML.MediaType.photo, ML.MediaType.video] })
-      .then((r) => setCover(r.assets[0] ? ({ uri: r.assets[0].uri } as Item) : null))
+      .then((r) => {
+        const a = r.assets[0];
+        setCover(a ? ({ id: a.id, uri: a.uri, isVideo: a.mediaType === 'video' } as Item) : null);
+      })
       .catch(() => {});
   }, [album.id, mode]);
   return (
@@ -588,7 +592,12 @@ function AlbumRow({ album, onPress, onMenu }: { album: Album; onPress: () => voi
             <Ionicons name="folder" size={30} color={colors.accent} />
           </View>
         ) : (
-          cover && <Image source={{ uri: cover.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          cover &&
+          (cover.isVideo ? (
+            <VideoThumb item={cover} size={160} />
+          ) : (
+            <Image source={{ uri: cover.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          ))
         )}
       </View>
       <View style={{ flex: 1 }}>

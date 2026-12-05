@@ -15,7 +15,7 @@ import { fileSize, type Item } from '../media';
 import { colors, formatBytes, formatDate, formatDuration } from '../theme';
 import type { VideoPlayer } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
-import { Backdrop, CardVideo, FullPhoto } from './Media';
+import { Backdrop, FullPhoto } from './Media';
 import { FileCardFace } from './FileView';
 
 export type Dir = 'left' | 'right' | 'up';
@@ -159,8 +159,8 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
           <FileCardFace item={item} />
         ) : (
           <>
-            {item.isVideo ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }]} /> : <Backdrop item={item} />}
-            {item.isVideo && isTop && player ? <CardVideo item={item} player={player} /> : <FullPhoto item={item} />}
+            <Backdrop item={item} />
+            <FullPhoto item={item} />
           </>
         )}
 
@@ -221,7 +221,7 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
               </View>
             )}
             <View style={styles.pill}>
-              <Text style={styles.pillText}>{item.isFile ? 'Tap to read' : 'Tap to expand'}</Text>
+              <Text style={styles.pillText}>{item.isFile ? 'Tap to read' : item.isVideo ? 'Tap to play' : 'Tap to expand'}</Text>
             </View>
           </View>
         </View>

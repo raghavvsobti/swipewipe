@@ -7,7 +7,6 @@ import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
 import { SwipeCard, type CardHandle, type Dir } from '../components/SwipeCard';
 import { Chip, GradientButton, RoundButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
-import { useSharedVideo } from '../components/Media';
 import { describeError, getAlbumTitles, shareItem, type Filter, type Item } from '../media';
 import { useMode, type Mode } from '../mode';
 import { useConfig } from '../config';
@@ -209,9 +208,6 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   const same = (a: Filter, b: Filter) => a.kind === b.kind && (a.kind !== 'type' || (b.kind === 'type' && a.type === b.type));
 
   const top3 = visible.slice(offset, offset + 3);
-  // Very large videos (4K, long recordings) only play when opened, to keep memory safe.
-  const autoplayOk = config.autoplayVideos && (top3[0]?.size ?? 0) < 200 * 1024 * 1024;
-  const deckPlayer = useSharedVideo(top3[0], true, autoplayOk && viewIndex === null && !organizing);
   const canPrev = offset > 0;
   const canNext = offset < visible.length - 1;
   const goPrev = () => {
@@ -305,7 +301,6 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
                 enterFrom={entering?.id === item.id ? entering.dir : null}
                 onSwiped={onSwiped}
                 onOpen={(it) => setViewIndex(Math.max(0, visible.indexOf(it)))}
-                player={depth === 0 && autoplayOk ? deckPlayer : undefined}
                 albumName={!config.cardBadges ? undefined : item.isFile ? folderOf(item) : item.albumId ? titles[item.albumId] : undefined}
                 cats={config.cardBadges ? store.catsOf(item.id) : undefined}
                 fav={config.cardBadges && store.isFav(item.id)}

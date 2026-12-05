@@ -1,12 +1,13 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
 import type { Item } from '../media';
+import { VideoThumb } from './VideoThumb';
 
-/** Blurred fill behind a full, uncropped photo or video. */
+/** Blurred fill behind a full, uncropped photo. Videos get plain black. */
 export function Backdrop({ item }: { item: Item }) {
+  if (item.isVideo) return <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }]} />;
   return (
     <>
       <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} recyclingKey={`bg-${item.id}`} />
@@ -15,37 +16,38 @@ export function Backdrop({ item }: { item: Item }) {
   );
 }
 
+/** The whole picture, uncropped. A video shows its still frame from Android's thumbnail cache. */
 export function FullPhoto({ item }: { item: Item }) {
-  return (
-    <Image
-      source={{ uri: item.uri }}
-      style={StyleSheet.absoluteFill}
-      contentFit="contain"
-      transition={150}
-      recyclingKey={item.id}
-    />
-  );
+  if (item.isVideo) return <VideoThumb item={item} size={1080} contentFit="contain" />;
+  return <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} contentFit="contain" transition={150} recyclingKey={item.id} />;
 }
 
 /**
- * One long-lived player per screen. Switching cards swaps the source
- * instead of creating and releasing a player each time, which is what
- * crashed when several videos came in a row.
+ * One player for the whole viewer.
+ * - The source changes only when the item changes; pausing and resuming never reloads it.
+ * - Nothing loads until `active` is true (the page has settled), so fast swiping never queues big files.
  */
 export function useSharedVideo(item: Item | null | undefined, muted: boolean, active: boolean): VideoPlayer {
   const player = useVideoPlayer(null, (p) => {
     p.loop = true;
     p.muted = muted;
   });
+  const loaded = useRef<string | null>(null);
   const uri = item?.isVideo ? item.uri : null;
+
   useEffect(() => {
     let cancelled = false;
     try {
+      player.muted = muted;
       if (!uri || !active) {
         player.pause();
         return;
       }
-      player.muted = muted;
+      if (loaded.current === uri) {
+        player.play();
+        return;
+      }
+      loaded.current = uri;
       player
         .replaceAsync({ uri })
         .then(() => {
@@ -59,59 +61,32 @@ export function useSharedVideo(item: Item | null | undefined, muted: boolean, ac
       cancelled = true;
     };
   }, [uri, active, muted, player]);
+
+  // Unload when nothing is a video, so the decoder lets go of big files.
+  useEffect(() => {
+    if (uri) return;
+    const t = setTimeout(() => {
+      try {
+        if (loaded.current) {
+          loaded.current = null;
+          player.replaceAsync(null).catch(() => {});
+        }
+      } catch {}
+    }, 400);
+    return () => clearTimeout(t);
+  }, [uri, player]);
+
   return player;
 }
 
-/** Muted looping video for the top card, drawn over its own thumbnail. */
-export function CardVideo({ item, player }: { item: Item; player: VideoPlayer }) {
+/**
+ * The single video surface. It stays mounted for the viewer's whole life,
+ * so Android never has to hand the decoder's surface back and forth.
+ */
+export function VideoLayer({ player, visible }: { player: VideoPlayer; visible: boolean }) {
   return (
-    <>
-      <FullPhoto item={item} />
-      <VideoView
-        key={item.id}
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="contain"
-        nativeControls={false}
-        surfaceType="textureView"
-      />
-      <View style={styles.soundHint} pointerEvents="none">
-        <Ionicons name="volume-mute" size={14} color="#fff" />
-        <Text style={styles.soundText}>Tap to play with sound</Text>
-      </View>
-    </>
+    <View style={[StyleSheet.absoluteFill, { opacity: visible ? 1 : 0 }]} pointerEvents="none">
+      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} surfaceType="textureView" />
+    </View>
   );
 }
-
-/** Full-screen video with sound and native controls. */
-export function ViewerVideo({ item, player }: { item: Item; player: VideoPlayer }) {
-  return (
-    <>
-      <FullPhoto item={item} />
-      <VideoView
-        key={item.id}
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="contain"
-        nativeControls
-        surfaceType="textureView"
-      />
-    </>
-  );
-}
-
-const styles = StyleSheet.create({
-  soundHint: {
-    position: 'absolute',
-    bottom: 112,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  soundText: { color: '#fff', fontSize: 12, fontWeight: '700' },
-});

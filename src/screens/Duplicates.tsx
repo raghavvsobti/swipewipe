@@ -5,6 +5,7 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FileThumb } from '../components/FileView';
+import { VideoThumb } from '../components/VideoThumb';
 import { GradientButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
 import type { Item } from '../media';
@@ -161,6 +162,8 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
                         <View style={styles.copyImg}>
                           {mode === 'files' ? (
                             <FileThumb item={it} />
+                          ) : it.isVideo ? (
+                            <VideoThumb item={it} size={256} />
                           ) : (
                             <Image source={{ uri: it.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
                           )}
@@ -202,6 +205,8 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
                 <View key={it.id} style={styles.mini}>
                   {mode === 'files' ? (
                     <FileThumb item={it} />
+                  ) : it.isVideo ? (
+                    <VideoThumb item={it} size={160} />
                   ) : (
                     <Image source={{ uri: it.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
                   )}

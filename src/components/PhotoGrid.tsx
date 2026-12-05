@@ -10,6 +10,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import type { Item } from '../media';
 import { colors, formatDuration } from '../theme';
 import { FileThumb } from './FileView';
+import { VideoThumb } from './VideoThumb';
 
 type Props = {
   items: Item[];
@@ -168,6 +169,8 @@ export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum
                 >
                   {item.isFile ? (
                     <FileThumb item={item} />
+                  ) : item.isVideo ? (
+                    <VideoThumb item={item} size={cols <= 2 ? 512 : 320} />
                   ) : (
                     <Image
                       source={{ uri: item.uri }}

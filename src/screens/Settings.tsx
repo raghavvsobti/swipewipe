@@ -27,7 +27,7 @@ const SECTIONS: { title: string; rows: { key: BoolKey; label: string; note: stri
       { key: 'swipeUpFavorite', label: 'Swipe up to favorite', note: 'Also shows the star button', icon: 'star' },
       { key: 'prevNext', label: 'Prev and Next', note: 'Flip between cards before deciding', icon: 'swap-horizontal' },
       { key: 'undo', label: 'Undo button', note: 'Bring back your last swipe', icon: 'arrow-undo' },
-      { key: 'autoplayVideos', label: 'Autoplay videos', note: 'Muted video plays on the top card', icon: 'play-circle' },
+      { key: 'autoplayVideos', label: 'Autoplay videos', note: 'Videos start by themselves in full view', icon: 'play-circle' },
       { key: 'cardBadges', label: 'Card badges', note: 'Album, categories and star on each card', icon: 'pricetags' },
       { key: 'haptics', label: 'Vibration', note: 'Small taps on every swipe and button', icon: 'pulse' },
     ],

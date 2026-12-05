@@ -43,6 +43,10 @@ A Photos / Files switch on the home screen. Files mode swipes through PDFs, Word
 
 Finds exact copies (same size, then same bytes: full MD5 up to 20 MB, head + tail + size above that), marks every copy but the oldest, lets you change the marks, then asks for a review before sending them to the trash. One copy per group always stays.
 
+## Video handling
+
+One video surface exists at a time: a single player and a single VideoView per viewer, mounted for the viewer's whole life, with the source swapped only after a page settles for 350 ms. Cards and grids show stills from Android's thumbnail cache (native `thumb`, max 3 at once, cached), never decoded from the full video file. This keeps the main thread free of surface handovers that froze the app (ANR) on big videos.
+
 ## Where data lives
 
 All lists (kept, trash, favorites, categories) sit in JSON files in the app's private folder, written atomically with 3 daily backups. A load failure never triggers a save. Old AsyncStorage data migrates on first launch, read in chunks when the row is too big. On launch, stale photo paths are repaired by id, then by file name and size. No photo gets copied. A phone album move changes the file's folder in place (DCIM/<album>), through the local native module in `modules/swipewipe-media`.

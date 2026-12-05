@@ -316,6 +316,44 @@ object FileOps {
       hit
     }
 
+  /**
+   * Small cached thumbnail for a photo or video, made off the main thread.
+   * Uses Android's own thumbnail cache (fast, no full-file decode), falls back to a frame grab.
+   */
+  fun thumb(context: Context, id: String, path: String, isVideo: Boolean, size: Int): String? {
+    val src = File(path)
+    val key = "${id}_${size}_${src.lastModified()}".hashCode().toUInt().toString(16)
+    val dir = File(context.cacheDir, "thumbs").apply { mkdirs() }
+    val out = File(dir, "$key.jpg")
+    if (out.exists() && out.length() > 0) return "file://${out.absolutePath}"
+    var bmp: Bitmap? = null
+    val longId = id.toLongOrNull()
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+      if (longId != null) {
+        val base = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        bmp = try {
+          context.contentResolver.loadThumbnail(ContentUris.withAppendedId(base, longId), android.util.Size(size, size), null)
+        } catch (e: Exception) {
+          null
+        }
+      }
+      if (bmp == null && isVideo && src.isFile) {
+        bmp = try {
+          android.media.ThumbnailUtils.createVideoThumbnail(src, android.util.Size(size, size), null)
+        } catch (e: Exception) {
+          null
+        }
+      }
+    } else if (isVideo && src.isFile) {
+      @Suppress("DEPRECATION")
+      bmp = android.media.ThumbnailUtils.createVideoThumbnail(path, MediaStore.Video.Thumbnails.MINI_KIND)
+    }
+    val b = bmp ?: return null
+    FileOutputStream(out).use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+    b.recycle()
+    return "file://${out.absolutePath}"
+  }
+
   // ---------- previews ----------
 
   fun pdfCount(path: String): Int =
