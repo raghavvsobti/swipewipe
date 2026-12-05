@@ -90,16 +90,20 @@ export function ActivityProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [celebration, setCelebration] = useState<Celebration | null>(null);
   const prev = useRef<{ level: number; todayDone: boolean } | null>(null);
+  const loadOk = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
-      .then((raw) => raw && setDays(JSON.parse(raw)))
+      .then((raw) => {
+        if (raw) setDays(JSON.parse(raw));
+        loadOk.current = true;
+      })
       .catch(() => {})
       .finally(() => setReady(true));
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !loadOk.current) return;
     const t = setTimeout(() => AsyncStorage.setItem(KEY, JSON.stringify(days)).catch(() => {}), 500);
     return () => clearTimeout(t);
   }, [days, ready]);

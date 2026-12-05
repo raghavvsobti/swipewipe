@@ -219,6 +219,7 @@ object FileOps {
       if (offset < total && c.moveToPosition(offset)) {
         do {
           val path = c.getString(1) ?: continue
+          if (!File(path).isFile) continue
           val col = { name: String -> c.getColumnIndex(name) }
           val oi = col("orientation")
           val di = col("duration")
@@ -252,6 +253,68 @@ object FileOps {
     }
     return mapOf("items" to out, "hasMore" to (offset + limit < total), "total" to total)
   }
+
+  /** Reads an AsyncStorage value straight from its SQLite file in chunks (no 2 MB cursor limit). */
+  fun rkRead(context: Context, key: String): String? {
+    val file = context.getDatabasePath("RKStorage")
+    if (!file.exists()) return null
+    val db = android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
+    try {
+      var len = 0
+      db.rawQuery("SELECT length(value) FROM catalystLocalStorage WHERE key=?", arrayOf(key)).use { c ->
+        if (!c.moveToFirst() || c.isNull(0)) return null
+        len = c.getInt(0)
+      }
+      val sb = StringBuilder(len)
+      var pos = 1
+      val step = 300_000
+      while (pos <= len) {
+        db.rawQuery("SELECT substr(value, ?, ?) FROM catalystLocalStorage WHERE key=?", arrayOf(pos.toString(), step.toString(), key)).use { c ->
+          if (c.moveToFirst()) sb.append(c.getString(0) ?: "")
+        }
+        pos += step
+      }
+      return sb.toString()
+    } finally {
+      db.close()
+    }
+  }
+
+  /** Current path and size for gallery ids that still exist. */
+  fun mediaPaths(context: Context, ids: List<String>): Map<String, Map<String, Any?>> {
+    val out = HashMap<String, Map<String, Any?>>()
+    for (chunk in ids.filter { it.toLongOrNull() != null }.chunked(400)) {
+      val sel = "_id IN (${chunk.joinToString(",")})"
+      context.contentResolver.query(filesUri, arrayOf("_id", "_data", "_size"), sel, null, null)?.use { c ->
+        while (c.moveToNext()) {
+          val path = c.getString(1) ?: continue
+          out[c.getLong(0).toString()] = mapOf("path" to path, "size" to c.getLong(2).toDouble())
+        }
+      }
+    }
+    return out
+  }
+
+  /** Finds gallery items by file name (and size when given), for ids that changed. */
+  fun findByName(context: Context, names: List<String>, sizes: List<Double>): List<Map<String, Any?>?> =
+    names.mapIndexed { i, name ->
+      val size = sizes.getOrNull(i)?.toLong() ?: 0L
+      var hit: Map<String, Any?>? = null
+      context.contentResolver.query(
+        filesUri,
+        arrayOf("_id", "_data", "_size"),
+        "_display_name=? AND media_type IN (1,3)",
+        arrayOf(name),
+        null
+      )?.use { c ->
+        while (c.moveToNext() && hit == null) {
+          if (size <= 0 || c.getLong(2) == size) {
+            hit = mapOf("id" to c.getLong(0).toString(), "path" to (c.getString(1) ?: ""))
+          }
+        }
+      }
+      hit
+    }
 
   // ---------- previews ----------
 

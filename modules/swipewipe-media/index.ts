@@ -37,6 +37,9 @@ type SwipeWipeMediaModule = {
     folder: string | null,
   ): Promise<{ items: NativeFile[]; hasMore: boolean; total: number }>;
   mediaBySize(onlyVideo: boolean, offset: number, limit: number): Promise<{ items: NativeFile[]; hasMore: boolean; total: number }>;
+  rkRead(key: string): Promise<string | null>;
+  mediaPaths(ids: string[]): Promise<Record<string, { path: string; size: number }>>;
+  findByName(names: string[], sizes: number[]): Promise<({ id: string; path: string } | null)[]>;
   fileDates(): Promise<{ id: string; date: number }[]>;
   fileFolders(): Promise<NativeFolder[]>;
   moveFiles(paths: string[], folder: string): Promise<Record<string, string>>;

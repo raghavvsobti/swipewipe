@@ -1,4 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import SwipeWipeMedia from '../modules/swipewipe-media';
+import { load, save } from './persist';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivity } from './activity';
 import type { Item, Moved } from './media';
@@ -42,6 +43,7 @@ type Store = {
   movedTo: Record<string, string>;
   markSynced: (list: string | null, albumName: string, ids: string[], moved: Moved) => void;
   markListDone: (list: string, ids: string[]) => void;
+  remap: (moved: Moved) => void;
   trashMany: (items: Item[]) => void;
   restoreMany: (ids: string[]) => void;
   tagMany: (items: Item[], cats: string[]) => void;
@@ -87,11 +89,15 @@ export function StoreProvider({
   const history = useRef<HistoryEntry[]>([]);
   const [histLen, setHistLen] = useState(0);
 
+  const loadOk = useRef(false);
+
   useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then((raw) => {
-        if (!raw) return;
-        const d = JSON.parse(raw);
+    load<any>(KEY)
+      .then((res) => {
+        if (!res.ok) return; // unreadable: keep defaults on screen but never save over the real data
+        loadOk.current = true;
+        if (!res.data) return;
+        const d = res.data;
         setKept(new Set(d.kept ?? []));
         setTrash(d.trash ?? []);
         setFavorites(d.favorites ?? []);
@@ -106,22 +112,20 @@ export function StoreProvider({
       })
       .catch(() => {})
       .finally(() => setReady(true));
-  }, []);
+  }, [KEY]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !loadOk.current) return;
     const t = setTimeout(() => {
-      AsyncStorage.setItem(
-        KEY,
-        JSON.stringify({
-          kept: [...kept], trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums,
-        }),
-      ).catch(() => {});
+      save(KEY, {
+        kept: [...kept], trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums,
+      }).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
   }, [ready, kept, trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums]);
 
   const trashIds = useMemo(() => new Set(trash.map((t) => t.id)), [trash]);
+
 
   const addKept = (id: string, delta: 1 | -1) => {
     setKept((s) => {
@@ -321,19 +325,64 @@ export function StoreProvider({
     setRecentAlbums((r) => r.map((x) => (x === from ? to : x)));
   }, []);
 
+  /** Swap old ids/paths for new ones everywhere, without touching album bookkeeping. */
+  const remap = useCallback((moved: Moved) => {
+    const keys = Object.keys(moved);
+    if (!keys.length) return;
+    const fix = (arr: Item[]) =>
+      arr.some((x) => moved[x.id])
+        ? arr.map((x) => (moved[x.id] ? { ...x, id: moved[x.id].id, uri: moved[x.id].uri } : x))
+        : arr;
+    const swap = (id: string) => moved[id]?.id ?? id;
+    setFavorites(fix);
+    setTrash(fix);
+    setTagged((t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, fix(v)])));
+    setKept((s0) => new Set([...s0].map(swap)));
+    setSynced((sy) => Object.fromEntries(Object.entries(sy).map(([k, v]) => [k, v.map(swap)])));
+    setMovedTo((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [swap(k), v])));
+  }, []);
+
   const setAutoAlbum = useCallback((list: string, on: boolean) => setAutoAlbumState((a) => ({ ...a, [list]: on })), []);
   const touchCat = useCallback((name: string) => setRecentCats((r) => bump(r, name)), []);
   const touchAlbum = useCallback((title: string) => setRecentAlbums((r) => bump(r, title)), []);
+
+  // Once per launch: photos moved by other apps or by album merges get their new path back.
+  const repaired = useRef(false);
+  useEffect(() => {
+    if (!ready || !loadOk.current || repaired.current || !SwipeWipeMedia) return;
+    repaired.current = true;
+    const all = [...favorites, ...trash, ...Object.values(tagged).flat()].filter((i) => !i.isFile);
+    const byId = new Map(all.map((i) => [i.id, i]));
+    if (!byId.size) return;
+    (async () => {
+      const found = await SwipeWipeMedia!.mediaPaths([...byId.keys()]);
+      const moved: Moved = {};
+      const missing: Item[] = [];
+      for (const [id, it] of byId) {
+        const f = found[id];
+        if (!f) missing.push(it);
+        else if (`file://${f.path}` !== it.uri) moved[id] = { id, uri: `file://${f.path}` };
+      }
+      if (missing.length) {
+        const hits = await SwipeWipeMedia!.findByName(missing.map((m) => m.filename), missing.map((m) => m.size || 0));
+        missing.forEach((m, i) => {
+          const h = hits.at(i);
+          if (h) moved[m.id] = { id: h.id, uri: `file://${h.path}` };
+        });
+      }
+      remap(moved);
+    })().catch(() => {});
+  }, [ready, favorites, trash, tagged, remap]);
 
   const value = useMemo(
     () => ({
       ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, canUndo: histLen > 0,
       restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
-      synced, movedTo, markSynced, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum,
+      synced, movedTo, markSynced, remap, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum,
     }),
     [ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, histLen,
       restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
-      synced, movedTo, markSynced, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum],
+      synced, movedTo, markSynced, remap, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

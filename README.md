@@ -45,7 +45,7 @@ Finds exact copies (same size, then same bytes: full MD5 up to 20 MB, head + tai
 
 ## Where data lives
 
-All lists (kept, trash, favorites, categories) sit in AsyncStorage on the phone as one JSON record of ids and paths. No photo gets copied. A phone album move changes the file's folder in place (DCIM/<album>), through the local native module in `modules/swipewipe-media`.
+All lists (kept, trash, favorites, categories) sit in JSON files in the app's private folder, written atomically with 3 daily backups. A load failure never triggers a save. Old AsyncStorage data migrates on first launch, read in chunks when the row is too big. On launch, stale photo paths are repaired by id, then by file name and size. No photo gets copied. A phone album move changes the file's folder in place (DCIM/<album>), through the local native module in `modules/swipewipe-media`.
 
 ## Stack
 

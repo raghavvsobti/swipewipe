@@ -6,6 +6,7 @@ import { tap } from '../components/ui';
 import { useConfig, type Config } from '../config';
 import { describeError, mergeDuplicateAlbums } from '../media';
 import { askPermission, sendTest } from '../reminders';
+import { useStore } from '../store';
 import { colors } from '../theme';
 
 type BoolKey = { [K in keyof Config]: Config[K] extends boolean ? K : never }[keyof Config];
@@ -46,6 +47,7 @@ const GOALS = [5, 10, 20, 30, 50, 100];
 export function Settings({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const { config, set, reset, replayTutorial } = useConfig();
+  const store = useStore();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -77,6 +79,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
     setMsg('');
     try {
       const r = await mergeDuplicateAlbums();
+      store.remap(r.moved);
       setMsg(r.groups ? `Merged ${r.groups} sets of same-name albums.` : 'No same-name albums found.');
     } catch (e) {
       setMsg(describeError(e));

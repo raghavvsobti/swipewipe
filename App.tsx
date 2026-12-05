@@ -7,6 +7,7 @@ import { AppState, BackHandler, Pressable, StyleSheet, Text, View } from 'react-
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GradientButton } from './src/components/ui';
+import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { ActivityProvider, useActivity } from './src/activity';
 import { CelebrationHost } from './src/components/Streak';
 import { Tutorial } from './src/components/Tutorial';
@@ -60,7 +61,9 @@ export default function App() {
               storageKey={mode === 'files' ? 'swipewipe:files:v1' : 'swipewipe:v1'}
               defaults={mode === 'files' ? FILE_CATEGORIES : undefined}
             >
-              <Root mode={mode} setMode={setMode} />
+              <ErrorBoundary onReset={() => setMode('photos')}>
+                <Root mode={mode} setMode={setMode} />
+              </ErrorBoundary>
             </StoreProvider>
           </ModeProvider>
         )}

@@ -92,6 +92,18 @@ class SwipeWipeMediaModule : Module() {
       withContext(Dispatchers.IO) { FileOps.mediaBySize(context, onlyVideo, offset, limit) }
     }
 
+    AsyncFunction("rkRead") Coroutine { key: String ->
+      withContext(Dispatchers.IO) { FileOps.rkRead(context, key) }
+    }
+
+    AsyncFunction("mediaPaths") Coroutine { ids: List<String> ->
+      withContext(Dispatchers.IO) { FileOps.mediaPaths(context, ids) }
+    }
+
+    AsyncFunction("findByName") Coroutine { names: List<String>, sizes: List<Double> ->
+      withContext(Dispatchers.IO) { FileOps.findByName(context, names, sizes) }
+    }
+
     AsyncFunction("fileDates") Coroutine { ->
       withContext(Dispatchers.IO) { FileOps.dates(context) }
     }

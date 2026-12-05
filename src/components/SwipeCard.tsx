@@ -159,7 +159,7 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, ref, playe
           <FileCardFace item={item} />
         ) : (
           <>
-            <Backdrop item={item} />
+            {item.isVideo ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }]} /> : <Backdrop item={item} />}
             {item.isVideo && isTop && player ? <CardVideo item={item} player={player} /> : <FullPhoto item={item} />}
           </>
         )}
