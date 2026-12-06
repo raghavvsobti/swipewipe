@@ -1,8 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { SlideInLeft, SlideInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
+import * as Haptics from '../haptics';
 import { Menu, NamePrompt, type MenuOption } from '../components/Dialogs';
 import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
 import { PhotoGrid } from '../components/PhotoGrid';
@@ -82,10 +86,51 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
   }, [store.categories, store.recentCats, needle]);
   const shownAlbums = albums?.filter((a) => !needle || a.title.toLowerCase().includes(needle)) ?? null;
 
+  // Swipe sideways on the grid to flip to the next or previous category (or album).
+  const [slide, setSlide] = useState(0);
+  const chipsRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const chipX = useRef(new Map<string, number>());
+  useEffect(() => {
+    const x = chipX.current.get(tab);
+    if (x !== undefined) chipsRef.current?.scrollTo({ x: Math.max(0, x - 40), animated: true });
+  }, [tab]);
+
+  const flipTo = (dir: number) => {
+    if (section === 'lists') {
+      const order = [FAV, ...sortedCats];
+      const next = order.at(order.indexOf(tab) + dir);
+      if (next === undefined || order.indexOf(tab) + dir < 0) return;
+      Haptics.selectionAsync().catch(() => {});
+      setSlide(dir);
+      setTab(next);
+    } else if (album && shownAlbums) {
+      const i = shownAlbums.findIndex((a) => a.id === album.id);
+      if (i + dir < 0) return;
+      const next = shownAlbums.at(i + dir);
+      if (!next) return;
+      Haptics.selectionAsync().catch(() => {});
+      setSlide(dir);
+      setAlbum(next);
+      loadAlbumItems(next);
+    }
+  };
+
   const data: Item[] =
     section === 'albums' ? albumItems ?? [] : tab === FAV ? store.favorites : store.tagged[tab] ?? [];
   const selItems = data.filter((i) => selected.has(i.id));
   const selecting = selected.size > 0;
+
+  const flip = usePanGesture({
+    enabled: !selecting && (section === 'lists' || !!album),
+    activeOffsetX: [-25, 25],
+    failOffsetY: [-14, 14],
+    onDeactivate: (e) => {
+      'worklet';
+      if (e.translationX < -70 || e.velocityX < -700) scheduleOnRN(flipTo, 1);
+      else if (e.translationX > 70 || e.velocityX > 700) scheduleOnRN(flipTo, -1);
+    },
+  });
+
 
   // ----- category sync -----
   const albumName = tab === FAV ? 'Favorites' : tab;
@@ -417,16 +462,19 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
       )}
 
       {section === 'lists' && !selecting && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.tabs}>
-          <Chip label={`Favorites ${store.favorites.length}`} icon="star" active={tab === FAV} onPress={() => setTab(FAV)} />
+        <ScrollView ref={chipsRef} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.tabs}>
+          <View onLayout={(e) => chipX.current.set(FAV, e.nativeEvent.layout.x)}>
+            <Chip label={`Favorites ${store.favorites.length}`} icon="star" active={tab === FAV} onPress={() => { setSlide(0); setTab(FAV); }} />
+          </View>
           {sortedCats.map((c) => (
-            <Chip
-              key={c}
-              label={`${c} ${store.tagged[c]?.length ?? 0}`}
-              active={tab === c}
-              onPress={() => setTab(c)}
-              onLongPress={() => categoryMenu(c)}
-            />
+            <View key={c} onLayout={(e) => chipX.current.set(c, e.nativeEvent.layout.x)}>
+              <Chip
+                label={`${c} ${store.tagged[c]?.length ?? 0}`}
+                active={tab === c}
+                onPress={() => { setSlide(0); setTab(c); }}
+                onLongPress={() => categoryMenu(c)}
+              />
+            </View>
           ))}
           <Chip
             label="New"
@@ -447,6 +495,12 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
         </ScrollView>
       )}
 
+      <GestureDetector gesture={flip}>
+        <Animated.View
+          key={section === 'lists' ? `l:${tab}` : `a:${album?.id ?? ''}`}
+          entering={slide > 0 ? SlideInRight.duration(220) : slide < 0 ? SlideInLeft.duration(220) : undefined}
+          style={{ flex: 1 }}
+        >
       {section === 'lists' && (
         <PhotoGrid
           items={data}
@@ -563,6 +617,9 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
           />
         )
       )}
+
+        </Animated.View>
+      </GestureDetector>
 
       {selecting && <SelectionBar actions={barActions} />}
 
