@@ -620,4 +620,147 @@ object FileOps {
     progress(total, total)
     return groups.sortedByDescending { g -> (g.first()["size"] as Double) * (g.size - 1) }
   }
+
+  /** A 64-bit look fingerprint: shrink to 9x8 gray, then note where each pixel is brighter than its right neighbour. */
+  @Suppress("DEPRECATION")
+  private fun lookHash(context: Context, id: Long): Long? {
+    var src: Bitmap? = null
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+      val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+      src = context.contentResolver.loadThumbnail(uri, android.util.Size(96, 96), null)
+    } else {
+      src = MediaStore.Images.Thumbnails.getThumbnail(context.contentResolver, id, MediaStore.Images.Thumbnails.MICRO_KIND, null)
+    }
+    var bmp: Bitmap = src ?: return null
+    if (bmp.config != Bitmap.Config.ARGB_8888) {
+      val soft = bmp.copy(Bitmap.Config.ARGB_8888, false)
+      bmp.recycle()
+      bmp = soft ?: return null
+    }
+    val small = Bitmap.createScaledBitmap(bmp, 9, 8, true)
+    val px = IntArray(72)
+    small.getPixels(px, 0, 9, 0, 0, 9, 8)
+    if (small !== bmp) small.recycle()
+    bmp.recycle()
+    var hash = 0L
+    for (y in 0 until 8) {
+      for (x in 0 until 8) {
+        val a = px[y * 9 + x]
+        val b = px[y * 9 + x + 1]
+        val ga = Color.red(a) * 299 + Color.green(a) * 587 + Color.blue(a) * 114
+        val gb = Color.red(b) * 299 + Color.green(b) * 587 + Color.blue(b) * 114
+        if (ga > gb) hash = hash or (1L shl (y * 8 + x))
+      }
+    }
+    return hash
+  }
+
+  private class Shot(val id: Long, val path: String, val size: Long, val date: Long, val mime: String?, val w: Int, val h: Int) {
+    @Volatile var hash: Long = 0L
+    @Volatile var ok: Boolean = false
+  }
+
+  /**
+   * Look-alikes: burst shots and retakes. Photos taken within a few minutes of each other
+   * with near-equal fingerprints form a group. The largest file leads each group.
+   * max > 0 limits the scan to the newest photos.
+   */
+  fun similar(context: Context, max: Int, progress: (Int, Int) -> Unit): List<List<Map<String, Any?>>> {
+    val shots = ArrayList<Shot>()
+    context.contentResolver.query(
+      MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+      arrayOf(
+        MediaStore.Images.Media._ID,
+        MediaStore.Images.Media.DATA,
+        MediaStore.Images.Media.SIZE,
+        MediaStore.Images.Media.DATE_TAKEN,
+        MediaStore.Images.Media.DATE_MODIFIED,
+        MediaStore.Images.Media.MIME_TYPE,
+        MediaStore.Images.Media.WIDTH,
+        MediaStore.Images.Media.HEIGHT
+      ),
+      null,
+      null,
+      null
+    )?.use { c ->
+      while (c.moveToNext()) {
+        val path = c.getString(1) ?: continue
+        if (hidden(path)) continue
+        val taken = c.getLong(3)
+        val date = if (taken > 0L) taken else c.getLong(4) * 1000L
+        shots.add(Shot(c.getLong(0), path, c.getLong(2), date, c.getString(5), c.getInt(6), c.getInt(7)))
+      }
+    }
+    shots.sortByDescending { it.date }
+    val list: List<Shot> = if (max > 0 && shots.size > max) shots.subList(0, max) else shots
+    val total = list.size
+    val done = java.util.concurrent.atomic.AtomicInteger(0)
+    val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+    try {
+      val jobs = list.map { s ->
+        pool.submit(Runnable {
+          try {
+            val h = lookHash(context, s.id)
+            if (h != null) {
+              s.hash = h
+              s.ok = true
+            }
+          } catch (e: Throwable) {
+          }
+          val n = done.incrementAndGet()
+          if (n % 25 == 0) progress(n, total)
+        })
+      }
+      for (j in jobs) j.get()
+    } finally {
+      pool.shutdown()
+    }
+
+    val ok = list.filter { it.ok }
+    val parent = IntArray(ok.size) { it }
+    fun find(i: Int): Int {
+      var r = i
+      while (parent[r] != r) {
+        parent[r] = parent[parent[r]]
+        r = parent[r]
+      }
+      return r
+    }
+    val window = 3L * 60L * 1000L
+    for (i in ok.indices) {
+      var j = i + 1
+      while (j < ok.size && j <= i + 12 && ok[i].date - ok[j].date <= window) {
+        if (java.lang.Long.bitCount(ok[i].hash xor ok[j].hash) <= 8) {
+          val a = find(i)
+          val b = find(j)
+          if (a != b) parent[b] = a
+        }
+        j++
+      }
+    }
+    val byRoot = HashMap<Int, ArrayList<Shot>>()
+    for (i in ok.indices) byRoot.getOrPut(find(i)) { ArrayList() }.add(ok[i])
+    val groups = ArrayList<List<Map<String, Any?>>>()
+    for (g in byRoot.values) {
+      if (g.size < 2) continue
+      groups.add(
+        g.sortedByDescending { it.size }.map { e ->
+          mapOf(
+            "id" to e.id.toString(),
+            "path" to e.path,
+            "name" to e.path.substringAfterLast('/'),
+            "size" to e.size.toDouble(),
+            "date" to e.date.toDouble(),
+            "mime" to e.mime,
+            "isVideo" to false,
+            "width" to e.w,
+            "height" to e.h,
+            "kind" to "other"
+          )
+        }
+      )
+    }
+    progress(total, total)
+    return groups.sortedByDescending { g -> g.drop(1).sumOf { it["size"] as Double } }
+  }
 }

@@ -117,6 +117,8 @@ type SwipeWipeMediaModule = {
   readText(path: string, maxBytes: number): Promise<string>;
   officeText(path: string): Promise<OfficeText>;
   findDuplicates(kind: 'media' | 'files' | 'audio'): Promise<NativeFile[][]>;
+  /** Look-alike photos (bursts, retakes). max > 0 scans only the newest photos. */
+  findSimilar(max: number): Promise<NativeFile[][]>;
   addListener(event: 'onScanProgress', cb: (e: { done: number; total: number }) => void): EventSubscription;
 };
 

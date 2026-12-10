@@ -11,7 +11,7 @@ import { GradientButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
 import type { Item } from '../media';
 import { useMode } from '../mode';
-import { findDuplicates } from '../source';
+import { findDuplicates, findSimilar } from '../source';
 import { useStore } from '../store';
 import { colors, formatBytes, formatDate, gradients } from '../theme';
 
@@ -30,13 +30,18 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
   const [marked, setMarked] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState(false);
   const [note, setNote] = useState('');
+  // Photos get a second finder: look-alikes (bursts and retakes), not only byte-equal copies.
+  const [kind, setKind] = useState<'exact' | 'similar'>('exact');
+  const similar = kind === 'similar' && mode === 'photos';
 
-  const scan = async () => {
+  const scan = async (max = 0) => {
     setScanning(true);
     setError('');
     setGroups(null);
     try {
-      const found = await findDuplicates(mode, (done, total) => setProgress({ done, total }));
+      setProgress({ done: 0, total: 0 });
+      const onProg = (done: number, total: number) => setProgress({ done, total });
+      const found = similar ? await findSimilar(max, onProg) : await findDuplicates(mode, onProg);
       // Mark every copy but the oldest; the oldest is usually the original.
       setGroups(found.map((items) => ({ items })));
       setMarked(new Set(found.flatMap((g) => g.slice(1).map((i) => i.id))));
@@ -72,7 +77,7 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
       // Never let a whole group go: one copy always stays.
       const left = g.items.filter((i) => i.id !== id && !n.has(i.id));
       if (!left.length) {
-        setNote('Keep at least one copy in each group.');
+        setNote('Keep at least one in each group.');
         return;
       }
       n.add(id);
@@ -88,8 +93,10 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
           <Ionicons name="chevron-back" size={26} color={colors.text} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Duplicates</Text>
-          <Text style={styles.sub}>Exact copies of the same {mode === 'files' ? 'file' : 'photo or video'}</Text>
+          <Text style={styles.title}>{similar ? 'Look-alikes' : 'Duplicates'}</Text>
+          <Text style={styles.sub}>
+            {similar ? 'Bursts and retakes of the same moment' : `Exact copies of the same ${mode === 'files' ? 'file' : 'photo or video'}`}
+          </Text>
         </View>
       </View>
 
@@ -98,34 +105,54 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
           {scanning ? (
             <>
               <ActivityIndicator color={colors.accent} size="large" />
-              <Text style={styles.big}>Comparing files</Text>
+              <Text style={styles.big}>{similar ? 'Comparing how photos look' : 'Comparing files'}</Text>
               <Text style={styles.sub}>
                 {progress.total ? `${progress.done} of ${progress.total} checked` : 'Listing everything first'}
               </Text>
             </>
           ) : (
             <>
-              <Text style={{ fontSize: 60 }}>👯</Text>
-              <Text style={styles.big}>Find copies</Text>
+              {mode === 'photos' && (
+                <View style={styles.seg}>
+                  {(['exact', 'similar'] as const).map((k) => (
+                    <Pressable key={k} onPress={() => { tap(); setKind(k); setError(''); }} style={[styles.segBtn, kind === k && styles.segOn]}>
+                      <Text style={[styles.segText, kind === k && { color: '#07070D' }]}>{k === 'exact' ? 'Exact copies' : 'Look-alikes'}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              <Text style={{ fontSize: 60 }}>{similar ? '📸' : '👯'}</Text>
+              <Text style={styles.big}>{similar ? 'Find look-alikes' : 'Find copies'}</Text>
               <Text style={styles.explain}>
-                SwipeWipe compares file sizes, then the bytes inside. Only true copies match, so nothing unique gets touched.
+                {similar
+                  ? 'You took 6 shots to get one good one. SwipeWipe groups photos shot within minutes of each other when they look alike, and puts the sharpest-looking file first. You choose what goes.'
+                  : 'SwipeWipe compares file sizes, then the bytes inside. Only true copies match, so nothing unique gets touched.'}
               </Text>
               {!!error && <Text style={styles.error}>{error}</Text>}
-              <GradientButton label="Scan now" icon="search" colorsList={gradients.brand} onPress={scan} style={{ marginTop: 24, alignSelf: 'stretch' }} />
+              {similar ? (
+                <>
+                  <GradientButton label="Scan newest 2,000 photos" icon="flash" colorsList={gradients.brand} onPress={() => scan(2000)} style={{ marginTop: 24, alignSelf: 'stretch' }} />
+                  <Pressable onPress={() => { tap(); scan(0); }} hitSlop={8} style={{ marginTop: 16 }}>
+                    <Text style={styles.selAll}>Scan every photo (slower)</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <GradientButton label="Scan now" icon="search" colorsList={gradients.brand} onPress={() => scan()} style={{ marginTop: 24, alignSelf: 'stretch' }} />
+              )}
             </>
           )}
         </View>
       ) : live.length === 0 ? (
         <View style={styles.center}>
           <Text style={{ fontSize: 60 }}>✨</Text>
-          <Text style={styles.big}>No duplicates</Text>
+          <Text style={styles.big}>{similar ? 'No look-alikes' : 'No duplicates'}</Text>
           <Text style={styles.explain}>Every {mode === 'files' ? 'file' : 'photo'} here is one of a kind.</Text>
-          <GradientButton label="Scan again" icon="refresh" colorsList={gradients.brand} onPress={scan} style={{ marginTop: 24, alignSelf: 'stretch' }} />
+          <GradientButton label="Back to scan options" icon="refresh" colorsList={gradients.brand} onPress={() => setGroups(null)} style={{ marginTop: 24, alignSelf: 'stretch' }} />
         </View>
       ) : (
         <>
           <Text style={styles.summary}>
-            {live.length} groups · {extras.length} extra copies · {formatBytes(wasted)} to free
+            {live.length} groups · {extras.length} {similar ? 'extra shots' : 'extra copies'} · {formatBytes(wasted)} to free
           </Text>
           <View style={styles.selRow}>
             <Text style={styles.tip}>Tap to mark or unmark. Long-press to preview.</Text>
@@ -148,7 +175,9 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
             renderItem={({ item: g }) => (
               <View style={styles.group}>
                 <Text style={styles.groupHead}>
-                  {g.items.length} copies · {formatBytes(g.items.at(0)?.size ?? 0)} each
+                  {similar
+                    ? `${g.items.length} look-alikes · ${formatDate(g.items.at(0)?.creationTime ?? 0)} · biggest first`
+                    : `${g.items.length} copies · ${formatBytes(g.items.at(0)?.size ?? 0)} each`}
                 </Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
                   {g.items.map((it, i) => {
@@ -175,7 +204,7 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
                           </View>
                         </View>
                         <Text style={styles.copyName} numberOfLines={1}>{it.filename}</Text>
-                        <Text style={styles.copyMeta} numberOfLines={1}>{formatDate(it.creationTime)}</Text>
+                        <Text style={styles.copyMeta} numberOfLines={1}>{similar ? `${formatBytes(it.size)}${it.width ? ` · ${it.width}×${it.height}` : ''}` : formatDate(it.creationTime)}</Text>
                       </Pressable>
                     );
                   })}
@@ -199,9 +228,9 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
         <Pressable style={styles.scrim} onPress={() => setConfirm(false)} />
         <View style={styles.sheetWrap} pointerEvents="box-none">
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={styles.sheetTitle}>Send {extras.length} copies to trash?</Text>
+            <Text style={styles.sheetTitle}>Send {extras.length} {similar ? 'photos' : 'copies'} to trash?</Text>
             <Text style={styles.sheetSub}>
-              Frees {formatBytes(wasted)}. Each group keeps at least one copy. You can still restore them from the trash.
+              Frees {formatBytes(wasted)}. Each group keeps at least one. You can still restore them from the trash.
             </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 12 }}>
               {extras.slice(0, 40).map((it) => (
@@ -237,6 +266,10 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
 }
 
 const styles = StyleSheet.create({
+  seg: { flexDirection: 'row', alignSelf: 'stretch', padding: 4, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginBottom: 28 },
+  segBtn: { flex: 1, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: colors.accent },
+  segText: { color: colors.muted, fontWeight: '800', fontSize: 14 },
   root: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12, paddingBottom: 8 },
   back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },

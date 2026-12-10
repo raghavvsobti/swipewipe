@@ -44,7 +44,11 @@ export type Filter =
   | { kind: 'audio'; type: 'music' | 'voice' | 'whatsapp' }
   | { kind: 'rethink'; cat?: string }
   | { kind: 'type'; type: string }
-  | { kind: 'month'; key: string };
+  | { kind: 'month'; key: string }
+  /** This week of the year, in earlier years. */
+  | { kind: 'onthisday' }
+  /** Time machine: start at a moment in the past and walk back from there. */
+  | { kind: 'jump'; ts: number };
 
 export function fileSize(uri: string, width: number, height: number, isVideo: boolean): number {
   try {
@@ -89,7 +93,30 @@ async function getScreenshotAlbum(): Promise<ML.Album | null> {
 
 export type Page = { items: Item[]; cursor?: string; hasMore: boolean };
 
+const BOTH = [ML.MediaType.photo, ML.MediaType.video];
+
+/** A random moment between the oldest photo and now. */
+export async function randomMoment(): Promise<number> {
+  const r = await ML.getAssetsAsync({ first: 1, mediaType: BOTH, sortBy: [[ML.SortBy.creationTime, true]] });
+  const oldest = r.assets.at(0)?.creationTime || Date.now() - 365 * 864e5;
+  return Math.round(oldest + Math.random() * (Date.now() - oldest));
+}
+
 export async function loadPage(filter: Filter, cursor?: string): Promise<Page> {
+  if (filter.kind === 'onthisday') {
+    // One call per year back: the 7 days around today's date in that year.
+    const back = cursor ? Number(cursor) : 1;
+    const now = new Date();
+    const y = now.getFullYear() - back;
+    const res = await ML.getAssetsAsync({
+      first: 200,
+      mediaType: BOTH,
+      sortBy: [[ML.SortBy.creationTime, false]],
+      createdAfter: new Date(y, now.getMonth(), now.getDate() - 3).getTime() - 1,
+      createdBefore: new Date(y, now.getMonth(), now.getDate() + 4).getTime(),
+    });
+    return { items: res.assets.map(toItem), cursor: String(back + 1), hasMore: back < 20 };
+  }
   const opts: ML.AssetsOptions = {
     first: 60,
     after: cursor,
@@ -110,6 +137,9 @@ export async function loadPage(filter: Filter, cursor?: string): Promise<Page> {
       opts.mediaType = ML.MediaType.photo;
       break;
     }
+    case 'jump':
+      opts.createdBefore = filter.ts;
+      break;
     case 'month': {
       const [y, m] = filter.key.split('-').map(Number);
       opts.createdAfter = new Date(y, m - 1, 1).getTime() - 1;

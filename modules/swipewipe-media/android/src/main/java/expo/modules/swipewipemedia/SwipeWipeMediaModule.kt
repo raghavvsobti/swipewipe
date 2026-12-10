@@ -221,6 +221,14 @@ class SwipeWipeMediaModule : Module() {
       }
     }
 
+    AsyncFunction("findSimilar") Coroutine { max: Int ->
+      withContext(Dispatchers.IO) {
+        FileOps.similar(context, max) { done, total ->
+          sendEvent("onScanProgress", mapOf("done" to done, "total" to total))
+        }
+      }
+    }
+
     AsyncFunction("moveToFolder") Coroutine { ids: List<String>, folder: String ->
       moveCore(ids.map { it to folder })
     }

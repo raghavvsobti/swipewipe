@@ -229,6 +229,9 @@ export function StoreProvider({
     setTrash(drop);
     setFavorites(drop);
     setTagged((t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, drop(v)])));
+    // Gone from the phone: no longer "kept", and nothing left to move into a folder.
+    setKept((k) => (items.some((i) => k.has(i.id)) ? new Set([...k].filter((id) => !ids.has(id))) : k));
+    setFolderQueue((q) => (q.some((j) => ids.has(j.item.id)) ? q.filter((j) => !ids.has(j.item.id)) : q));
     setStats((s) => ({ ...s, freedBytes: s.freedBytes + bytes, deletedCount: s.deletedCount + items.length }));
     history.current = history.current.filter((h) => !ids.has(h.item.id));
     setHistLen(history.current.length);

@@ -437,6 +437,29 @@ export async function findDuplicates(mode: Mode, onProgress: (done: number, tota
   }
 }
 
+/** Look-alike photos: each group leads with the largest file, the likely best shot. */
+export async function findSimilar(max: number, onProgress: (done: number, total: number) => void): Promise<Item[][]> {
+  const sub = native().addListener('onScanProgress', (e) => onProgress(e.done, e.total));
+  try {
+    const groups = await native().findSimilar(max);
+    return groups.map((g) => g.map((f) => dupToItem(f, 'photos')));
+  } finally {
+    sub.remove();
+  }
+}
+
+/** How many items this mode holds in total, for the "reviewed" meter. */
+export async function countAll(mode: Mode): Promise<number> {
+  if (mode === 'photos') {
+    const r = await ML.getAssetsAsync({ first: 1, mediaType: [ML.MediaType.photo, ML.MediaType.video] });
+    return r.totalCount;
+  }
+  if (mode === 'audio') return (await native().audioDates()).length;
+  if (mode === 'apps') return (await allApps()).length;
+  if (mode === 'files') return (await native().fileDates()).length;
+  return 0;
+}
+
 export async function hasFileAccess(): Promise<boolean> {
   try {
     return !!SwipeWipeMedia && (await SwipeWipeMedia.hasAllFilesAccess());

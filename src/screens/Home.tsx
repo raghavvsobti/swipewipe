@@ -9,14 +9,14 @@ import { SelectionBar } from '../components/SelectionBar';
 import { SwipeCard, type CardHandle, type Dir } from '../components/SwipeCard';
 import { Chip, GradientButton, RoundButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
-import { describeError, getAlbumTitles, shareItem, type Filter, type Item } from '../media';
+import { describeError, getAlbumTitles, randomMoment, shareItem, type Filter, type Item } from '../media';
 import { useMode, type Mode } from '../mode';
 import { useConfig } from '../config';
 import { StreakChip } from '../components/Streak';
 import { ModeSwitch } from '../components/ModeSwitch';
-import { filtersFor, folderOf, loadPage, moveTo, openExternal, removeItems } from '../source';
+import { countAll, filtersFor, folderOf, loadPage, moveTo, openExternal, removeItems } from '../source';
 import { FAV_LIST, useStore, type Action } from '../store';
-import { colors, formatBytes, gradients, monthLabel } from '../theme';
+import { colors, formatBytes, gradients, monthKey, monthLabel } from '../theme';
 
 type Props = {
   filter: Filter;
@@ -95,6 +95,18 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   useEffect(() => {
     getAlbumTitles().then(setTitles);
   }, []);
+
+  // Reviewed meter: how much of this mode's library has a decision.
+  const [total, setTotal] = useState(0);
+  useEffect(() => {
+    let live = true;
+    countAll(mode).then((n) => live && setTotal(n)).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [mode, store.stats.deletedCount]);
+  const reviewedCount = Math.min(total, store.kept.size + store.trash.length);
+  const pct = total ? Math.floor((reviewedCount / total) * 100) : 0;
 
   // Rethink: walk back through kept items. Only the trash and what you just re-decided are hidden.
   const rethink = filter.kind === 'rethink';
@@ -407,6 +419,16 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
               {formatBytes(store.stats.freedBytes)} freed · {store.stats.deletedCount} wiped · {store.stats.keptCount} kept
             </Text>
           )}
+          {config.storageStats && total > 0 && (
+            <View style={styles.meterRow}>
+              <View style={styles.meter}>
+                <View style={[styles.meterFill, { width: `${Math.max(2, pct)}%` }]} />
+              </View>
+              <Text style={styles.meterText}>
+                {pct}% reviewed · {(total - reviewedCount).toLocaleString()} to go
+              </Text>
+            </View>
+          )}
         </View>
         {config.streaks && <StreakChip onPress={openProgress} />}
         <RoundButton icon="settings-outline" size={40} color={colors.muted} onPress={() => { tap(); openSettings(); }} />
@@ -419,7 +441,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
           <ToolPill icon="copy-outline" label="Duplicates" color={colors.keep2} onPress={openDupes} />
         )}
         <ToolPill icon="albums-outline" label="Library" color={colors.gold} onPress={openLibrary} badge={store.favorites.length} />
-        <ToolPill icon="trash-outline" label="Trash" color={colors.del} onPress={openTrash} badge={store.trash.length} />
+        <ToolPill icon="trash-outline" label={trashBytes > 0 ? formatBytes(trashBytes) : 'Trash'} color={colors.del} onPress={openTrash} badge={store.trash.length} />
       </View>
 
       {store.folderQueue.length > 0 && (
@@ -467,6 +489,21 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
           active={filter.kind === 'month'}
           onPress={openMonths}
         />
+        {mode === 'photos' && (
+          <Chip
+            label={filter.kind === 'jump' ? `Time machine: ${monthLabel(monthKey(filter.ts))}` : 'Time machine'}
+            icon="shuffle-outline"
+            active={filter.kind === 'jump'}
+            onPress={() => {
+              randomMoment()
+                .then((ts) => setFilter({ kind: 'jump', ts }))
+                .catch(() => setToast('Could not jump'));
+            }}
+          />
+        )}
+        {mode === 'photos' && (
+          <Chip label="This week, years ago" icon="sparkles-outline" active={filter.kind === 'onthisday'} onPress={() => setFilter({ kind: 'onthisday' })} />
+        )}
         <Chip
           label={rethinkCat ? `Rethink: ${rethinkCat === FAV_LIST ? 'Favorites' : rethinkCat}` : 'Rethink kept'}
           icon="refresh-circle-outline"
@@ -666,6 +703,10 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  meterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5 },
+  meter: { width: 70, height: 5, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
+  meterFill: { height: 5, borderRadius: 3, backgroundColor: colors.keep },
+  meterText: { color: colors.muted, fontSize: 11, fontWeight: '700' },
   toolRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginTop: 10 },
   pill: {
     flex: 1,
