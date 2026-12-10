@@ -13,6 +13,8 @@ export type Config = {
   prevNext: boolean;
   undo: boolean;
   cardBadges: boolean;
+  shakeUndo: boolean;
+  sandEffect: boolean;
   filesMode: boolean;
   appsMode: boolean;
   audioMode: boolean;
@@ -37,6 +39,8 @@ export const DEFAULT_CONFIG: Config = {
   prevNext: true,
   undo: true,
   cardBadges: true,
+  shakeUndo: true,
+  sandEffect: true,
   filesMode: true,
   appsMode: true,
   audioMode: true,

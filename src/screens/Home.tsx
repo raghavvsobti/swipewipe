@@ -5,7 +5,10 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
 import { PhotoGrid } from '../components/PhotoGrid';
+import { Sand, type SandHandle } from '../components/Sand';
 import { SelectionBar } from '../components/SelectionBar';
+import { SkiaLogo } from '../components/SkiaLogo';
+import { useMotion } from '../motion';
 import { SwipeCard, type CardHandle, type Dir } from '../components/SwipeCard';
 import { Chip, GradientButton, RoundButton, tap } from '../components/ui';
 import { Viewer } from '../components/Viewer';
@@ -88,6 +91,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   const [offset, setOffset] = useState(0);
   const page = useRef<{ cursor?: string; hasMore: boolean; busy: boolean; gen: number }>({ hasMore: true, busy: false, gen: 0 });
   const topRef = useRef<CardHandle>(null);
+  const sandRef = useRef<SandHandle>(null);
   const swiping = useRef(false);
   const pending = useRef<{ action: Action; cats?: string[] } | null>(null);
   const [titles, setTitles] = useState<Record<string, string>>({});
@@ -291,6 +295,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       if (action === 'trash') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
       else if (action === 'fav') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      if (action === 'trash' && config.sandEffect) sandRef.current?.burst();
       store.apply(item, action, p?.cats);
       if (filterRef.current.kind === 'rethink') setReviewed((r) => new Set(r).add(item.id));
       // A list with "auto album" on also moves the photo into its gallery album.
@@ -310,7 +315,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       setEntering(null);
       setQueue((q) => q.filter((x) => x.id !== item.id));
     },
-    [store],
+    [store, config.sandEffect],
   );
 
   const doSwipe = (dir: Dir, action?: { action: Action; cats?: string[] }) => {
@@ -321,9 +326,9 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     setTimeout(() => (swiping.current = false), 600);
   };
 
-  const doUndo = () => {
+  const doUndo = (): boolean => {
     const last = store.undo();
-    if (!last) return;
+    if (!last) return false;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setEntering({ id: last.item.id, dir: dirFor[last.action] });
     setReviewed((r) => {
@@ -333,7 +338,14 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     });
     setOffset(0);
     setQueue((q) => [last.item, ...q.filter((x) => x.id !== last.item.id)]);
+    return true;
   };
+
+  // Shake the phone: undo the last swipe. The same sensor tells the sand which way is down.
+  const { gx, gy } = useMotion(config.shakeUndo || config.sandEffect, () => {
+    if (!config.shakeUndo || view !== 'deck' || viewIndex !== null || organizing) return;
+    setToast(doUndo() ? 'Shake: last swipe undone' : 'Nothing to undo');
+  });
 
   const onOrganize = async (p: OrganizePick) => {
     // From the full view the sheet acts on the item on screen, without animating the deck.
@@ -411,9 +423,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.logo}>
-            Swipe<Text style={{ color: colors.del }}>Wipe</Text>
-          </Text>
+          <SkiaLogo />
           {config.storageStats && (
             <Text style={styles.sub} numberOfLines={1}>
               {formatBytes(store.stats.freedBytes)} freed · {store.stats.deletedCount} wiped · {store.stats.keptCount} kept
@@ -609,6 +619,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
             );
           })
         )}
+        {config.sandEffect && <Sand ref={sandRef} gx={gx} gy={gy} />}
         {!!toast && (
           <View style={styles.toast} pointerEvents="none">
             <Text style={styles.toastText}>{toast}</Text>
@@ -643,8 +654,8 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         <RoundButton icon="heart" size={70} color={colors.keep} disabled={!top3.length} onPress={() => doSwipe('right')} />
         <RoundButton icon="folder-open" size={46} color={colors.accent} disabled={!top3.length} onPress={() => { tap(); setOrganizing(true); }} />
       </View>
-      <Text style={styles.hint}>
-        {config.swipeUpFavorite ? '← wipe · ↑ favorite · keep →' : '← wipe · keep →'} · hold to select
+      <Text style={styles.hint} numberOfLines={1} adjustsFontSizeToFit>
+        {config.swipeUpFavorite ? '← wipe · ↑ favorite · keep →' : '← wipe · keep →'} · hold to select{config.shakeUndo ? ' · shake to undo' : ''}
       </Text>
       </>
       )}
