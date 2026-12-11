@@ -423,7 +423,22 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <SkiaLogo />
+          <Pressable
+            onPress={() => {
+              tap();
+              // Logo = home: newest first, card view, nothing selected, back on the first card.
+              setFilter({ kind: 'recent' });
+              setView('deck');
+              setSelected(new Set());
+              setViewIndex(null);
+              setEntering(null);
+              setOffset(0);
+            }}
+            hitSlop={8}
+            style={{ alignSelf: 'flex-start' }}
+          >
+            <SkiaLogo />
+          </Pressable>
           {config.storageStats && (
             <Text style={styles.sub} numberOfLines={1}>
               {formatBytes(store.stats.freedBytes)} freed · {store.stats.deletedCount} wiped · {store.stats.keptCount} kept
