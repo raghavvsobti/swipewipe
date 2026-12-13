@@ -1,3 +1,4 @@
+import { MONO } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -40,7 +41,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30, gap: 10 },
   title: { color: colors.text, fontSize: 24, fontWeight: '900' },
   body: { color: colors.muted, fontSize: 15, textAlign: 'center' },
-  detail: { color: colors.muted, fontSize: 11, textAlign: 'center', fontFamily: 'monospace', marginTop: 6 },
+  detail: { color: colors.muted, fontSize: 11, textAlign: 'center', fontFamily: MONO, marginTop: 6 },
   btn: { marginTop: 16, backgroundColor: colors.accent, paddingHorizontal: 22, paddingVertical: 14, borderRadius: 16 },
   btnText: { color: '#fff', fontWeight: '800' },
 });

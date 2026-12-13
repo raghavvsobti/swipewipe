@@ -1,3 +1,4 @@
+import { MONO } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -517,7 +518,7 @@ const styles = StyleSheet.create({
   groupSize: { color: colors.text, fontWeight: '900', fontSize: 14 },
   peek: { color: colors.accent, fontWeight: '800', fontSize: 12 },
   fileList: { gap: 3, paddingTop: 4 },
-  fileLine: { color: colors.muted, fontSize: 11, fontFamily: 'monospace' },
+  fileLine: { color: colors.muted, fontSize: 11, fontFamily: MONO },
   appRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   appName: { flex: 1, color: colors.text, fontWeight: '700', fontSize: 13 },
   appMeta: { color: colors.muted, fontWeight: '700', fontSize: 12 },

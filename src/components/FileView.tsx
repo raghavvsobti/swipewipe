@@ -1,3 +1,4 @@
+import { MONO } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useEffect, useState } from 'react';
@@ -384,7 +385,7 @@ const styles = StyleSheet.create({
   openText: { color: '#fff', fontWeight: '800' },
   docPad: { paddingTop: 100, paddingBottom: 160, paddingHorizontal: 18, backgroundColor: '#F6F6FB', minHeight: '100%' },
   docPara: { color: '#1C1C28', fontSize: 15, lineHeight: 23, marginBottom: 10 },
-  mono: { color: '#1C1C28', fontSize: 13, lineHeight: 19, fontFamily: 'monospace' },
+  mono: { color: '#1C1C28', fontSize: 13, lineHeight: 19, fontFamily: MONO },
   slide: { backgroundColor: '#fff', borderRadius: 14, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: '#E2E2EE' },
   slideNo: { color: '#8C8CA8', fontSize: 11, fontWeight: '800', marginBottom: 6 },
   slideTitle: { color: '#1C1C28', fontSize: 17, fontWeight: '800', marginBottom: 6 },

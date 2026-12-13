@@ -1,3 +1,4 @@
+import { IS_IOS } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from '../haptics';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -136,9 +137,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 2,
     elevation: 10,
-    shadowOpacity: 0.6,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 0 },
+    // iOS paints these props as a soft glow, Android paints elevation. These values make the two look alike.
+    shadowOpacity: IS_IOS ? 0.35 : 0.6,
+    shadowRadius: IS_IOS ? 10 : 16,
+    shadowOffset: { width: 0, height: IS_IOS ? 4 : 0 },
   },
   badge: {
     position: 'absolute',

@@ -1,3 +1,4 @@
+import { SANS } from '../platform';
 import { Canvas, LinearGradient, matchFont, Text as SkText } from '@shopify/react-native-skia';
 import React, { useEffect, useMemo } from 'react';
 import { Easing, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
@@ -7,7 +8,7 @@ const SIZE = 30;
 
 /** The wordmark, drawn with Skia: a band of light sweeps across "Wipe" every few seconds. */
 export function SkiaLogo() {
-  const font = useMemo(() => matchFont({ fontFamily: 'sans-serif', fontSize: SIZE, fontWeight: '900' }), []);
+  const font = useMemo(() => matchFont({ fontFamily: SANS, fontSize: SIZE, fontWeight: '900' }), []);
   const w1 = useMemo(() => font.measureText('Swipe').width, [font]);
   const w2 = useMemo(() => font.measureText('Wipe').width, [font]);
   const sweep = useSharedValue(0);
