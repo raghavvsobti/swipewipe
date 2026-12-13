@@ -1,3 +1,4 @@
+import { IS_DESKTOP } from '../platform';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useImperativeHandle, useMemo } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -239,7 +240,7 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPres
               </View>
             )}
             <View style={styles.pill}>
-              <Text style={styles.pillText}>{item.isApp ? 'Tap for details' : item.isFile ? 'Tap to read' : item.isVideo ? 'Tap to play' : 'Tap to expand'}</Text>
+              <Text style={styles.pillText}>{item.isApp ? (IS_DESKTOP ? 'Click' : 'Tap') + ' for details' : item.isFile ? (IS_DESKTOP ? 'Click' : 'Tap') + ' to read' : item.isVideo ? (IS_DESKTOP ? 'Click' : 'Tap') + ' to play' : (IS_DESKTOP ? 'Click' : 'Tap') + ' to expand'}</Text>
             </View>
           </View>
         </View>

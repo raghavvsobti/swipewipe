@@ -1,4 +1,6 @@
-import { IS_DESKTOP } from '../platform';
+import { IS_DESKTOP, IS_IOS } from '../platform';
+import * as IosHealth from '../iosOps';
+import { Linking } from 'react-native';
 import { MONO } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -62,13 +64,28 @@ function Bar({ value, color }: { value: number; color: string }) {
 }
 
 /** Phone health: storage, junk, RAM, battery and app caches, with honest limits. */
-const OS = !IS_DESKTOP ? 'Android' : (globalThis as { swipewipe?: { platform: string } }).swipewipe?.platform === 'darwin' ? 'macOS' : 'Windows';
+// Computers and iPhones hide what their system keeps private: other apps' usage and caches.
+const LIMITED = IS_DESKTOP || IS_IOS;
+const OS = IS_IOS ? 'iOS' : !IS_DESKTOP ? 'Android' : (globalThis as { swipewipe?: { platform: string } }).swipewipe?.platform === 'darwin' ? 'macOS' : 'Windows';
 
 export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mode) => void; openSettings: () => void; openProgress: () => void }) {
   const insets = useSafeAreaInsets();
   const { config } = useConfig();
   const { record } = useActivity();
-  const native = SwipeWipeMedia;
+  const native =
+    SwipeWipeMedia ??
+    (IS_IOS
+      ? ({
+          phoneStorage: IosHealth.phoneStorage,
+          phoneMemory: () => Promise.reject(new Error('iOS keeps memory private')),
+          phoneBattery: IosHealth.phoneBattery,
+          screenTime: async () => [],
+          appCaches: async () => [],
+          junkScan: IosHealth.junkScan,
+          junkClean: IosHealth.junkClean,
+          openSetting: () => Linking.openSettings(),
+        } as unknown as NonNullable<typeof SwipeWipeMedia>)
+      : null);
 
   const [storage, setStorage] = useState<Storage | null>(null);
   const [memory, setMemory] = useState<Memory | null>(null);
@@ -93,7 +110,7 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
       native.phoneMemory().catch(() => null),
       native.phoneBattery().catch(() => null),
       hasUsageAccess(),
-      hasFileAccess(),
+      IS_IOS ? Promise.resolve(true) : hasFileAccess(),
     ]);
     setStorage(s);
     setMemory(m);
@@ -256,7 +273,7 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
                   <View style={{ flex: Math.max(0.001, storage.free / storage.total), backgroundColor: colors.surface2 }} />
                 </View>
                 <View style={styles.legend}>
-                  {SEGMENTS.map((sg) => (
+                  {SEGMENTS.filter((sg) => !LIMITED || storage[sg.key] > 0).map((sg) => (
                     <View key={sg.key} style={styles.legendItem}>
                       <View style={[styles.dot, { backgroundColor: sg.color }]} />
                       <Text style={styles.legendText}>
@@ -276,7 +293,7 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
                   </Pressable>
                   <Pressable style={styles.smallBtn} onPress={() => { tap(); native.openSetting('storage'); }}>
                     <Ionicons name="open-outline" size={14} color={colors.text} />
-                    <Text style={styles.smallBtnText}>{OS} storage</Text>
+                    <Text style={styles.smallBtnText}>{IS_IOS ? 'Settings' : `${OS} storage`}</Text>
                   </Pressable>
                 </View>
               </>
@@ -294,7 +311,9 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
             ) : junk === null ? (
               <>
                 <Text style={styles.note}>
-                  {IS_DESKTOP
+                  {IS_IOS
+                    ? 'iPhone apps may clean only their own cache. This finds what SwipeWipe saved for previews and sharing.'
+                    : IS_DESKTOP
                     ? 'Finds old temporary files and installers left in Downloads. You choose each group, and it all goes to the Trash first.'
                     : 'Finds leftover install files, thumbnail caches, empty folders, old downloads and WhatsApp extras. You choose each group before anything goes.'}
                 </Text>
@@ -371,6 +390,7 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
             )}
           </Card>
 
+          {!IS_IOS && (
           <Card title="Memory (RAM)" icon="hardware-chip" delay={180}>
             {memory ? (
               <>
@@ -381,8 +401,8 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
                 <Text style={styles.note}>
                   {memory.low ? `${OS} reports low memory right now.` : `${formatBytes(memory.available)} free. ${OS} uses spare RAM on purpose to keep apps quick.`}
                 </Text>
-                {!IS_DESKTOP && <Text style={styles.subHead}>Active in the last 3 hours</Text>}
-                {IS_DESKTOP ? null : !usageOk ? (
+                {!LIMITED && <Text style={styles.subHead}>Active in the last 3 hours</Text>}
+                {LIMITED ? null : !usageOk ? (
                   <UsageAsk />
                 ) : recent.length === 0 ? (
                   <Text style={styles.note}>No other apps used recently.</Text>
@@ -407,17 +427,18 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
               <ActivityIndicator color={colors.accent} />
             )}
           </Card>
+          )}
 
-          {!(IS_DESKTOP && battery && battery.percent < 0) && <Card title="Battery" icon="battery-half" delay={240}>
+          {!(LIMITED && battery && battery.percent < 0) && <Card title="Battery" icon="battery-half" delay={240}>
             {battery ? (
               <>
                 <View style={styles.battRow}>
                   <Text style={[styles.battPct, { color: battery.percent < 20 ? colors.del : colors.keep }]}>{Math.round(battery.percent)}%</Text>
                   <View style={{ flex: 1, gap: 4 }}>
                     <Text style={styles.battLine}>
-                      {battery.charging ? '⚡ Charging' : 'On battery'}{IS_DESKTOP ? '' : ` · ${Math.abs(Math.round(battery.currentMa))} mA`}
+                      {battery.charging ? '⚡ Charging' : 'On battery'}{LIMITED ? '' : ` · ${Math.abs(Math.round(battery.currentMa))} mA`}
                     </Text>
-                    {!IS_DESKTOP && (
+                    {!LIMITED && (
                       <>
                         <Text style={[styles.battLine, { color: battery.temperature >= 40 ? colors.del : battery.temperature >= 37 ? colors.gold : colors.text }]}>
                           🌡 {battery.temperature.toFixed(1)}°C · Health {battery.health}
@@ -427,8 +448,8 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
                     )}
                   </View>
                 </View>
-                {!IS_DESKTOP && <Text style={styles.subHead}>Screen time today (biggest battery users)</Text>}
-                {IS_DESKTOP ? null : !usageOk ? (
+                {!LIMITED && <Text style={styles.subHead}>Screen time today (biggest battery users)</Text>}
+                {LIMITED ? null : !usageOk ? (
                   <UsageAsk />
                 ) : today.length === 0 ? (
                   <Text style={styles.note}>No screen time yet today.</Text>
@@ -445,7 +466,7 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
                 )}
                 <Pressable style={[styles.smallBtn, { alignSelf: 'flex-start', marginTop: 6 }]} onPress={() => { tap(); native.openSetting('battery'); }}>
                   <Ionicons name="open-outline" size={14} color={colors.text} />
-                  <Text style={styles.smallBtnText}>{OS} battery usage</Text>
+                  <Text style={styles.smallBtnText}>{IS_IOS ? 'Settings' : `${OS} battery usage`}</Text>
                 </Pressable>
               </>
             ) : (
@@ -453,7 +474,7 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
             )}
           </Card>}
 
-          {!IS_DESKTOP && <Card title="App caches" icon="layers" delay={300}>
+          {!LIMITED && <Card title="App caches" icon="layers" delay={300}>
             {!usageOk ? (
               <UsageAsk />
             ) : caches === null ? (

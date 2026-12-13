@@ -240,7 +240,7 @@ export function Viewer({ items, index, onClose, actions, onUninstall }: Props) {
                 ))}
               </View>
             )}
-            {!item.isVideo && <Text style={styles.hint}>Pinch or double-tap to zoom · tap to hide</Text>}
+            {!item.isVideo && <Text style={styles.hint}>{IS_DESKTOP ? 'Double-click to zoom · ← → flip · Esc closes' : 'Pinch or double-tap to zoom · tap to hide'}</Text>}
           </View>
         )}
       </GestureHandlerRootView>

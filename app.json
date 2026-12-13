@@ -2,7 +2,7 @@
   "expo": {
     "name": "SwipeWipe",
     "slug": "swipewipe",
-    "version": "1.18.0",
+    "version": "1.18.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "com.raghavvsobti.swipewipe",
-      "versionCode": 27,
+      "versionCode": 28,
       "adaptiveIcon": {
         "backgroundColor": "#7B61FF",
         "foregroundImage": "./assets/android-icon-foreground.png",

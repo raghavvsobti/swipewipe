@@ -1,3 +1,4 @@
+import { IS_DESKTOP, IS_IOS } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from '../haptics';
 import { Image } from 'expo-image';
@@ -31,7 +32,8 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
   const [confirm, setConfirm] = useState(false);
   const [note, setNote] = useState('');
   // Photos get a second finder: look-alikes (bursts and retakes), not only byte-equal copies.
-  const [kind, setKind] = useState<'exact' | 'similar'>('exact');
+  // iPhone apps cannot read photo bytes, so there only look-alikes run.
+  const [kind, setKind] = useState<'exact' | 'similar'>(IS_IOS ? 'similar' : 'exact');
   const similar = kind === 'similar' && mode === 'photos';
 
   const scan = async (max = 0) => {
@@ -112,7 +114,7 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
             </>
           ) : (
             <>
-              {mode === 'photos' && (
+              {mode === 'photos' && !IS_IOS && (
                 <View style={styles.seg}>
                   {(['exact', 'similar'] as const).map((k) => (
                     <Pressable key={k} onPress={() => { tap(); setKind(k); setError(''); }} style={[styles.segBtn, kind === k && styles.segOn]}>
@@ -152,10 +154,10 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
       ) : (
         <>
           <Text style={styles.summary}>
-            {live.length} groups · {extras.length} {similar ? 'extra shots' : 'extra copies'} · {formatBytes(wasted)} to free
+            {live.length} groups · {extras.length} {similar ? 'extra shots' : 'extra copies'}{wasted > 0 ? ` · ${formatBytes(wasted)} to free` : ''}
           </Text>
           <View style={styles.selRow}>
-            <Text style={styles.tip}>Tap to mark or unmark. Long-press to preview.</Text>
+            <Text style={styles.tip}>{IS_DESKTOP ? 'Click to mark or unmark. Hold to preview.' : 'Tap to mark or unmark. Long-press to preview.'}</Text>
             <Pressable
               onPress={() => {
                 tap();
@@ -204,7 +206,7 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
                           </View>
                         </View>
                         <Text style={styles.copyName} numberOfLines={1}>{it.filename}</Text>
-                        <Text style={styles.copyMeta} numberOfLines={1}>{similar ? `${formatBytes(it.size)}${it.width ? ` · ${it.width}×${it.height}` : ''}` : formatDate(it.creationTime)}</Text>
+                        <Text style={styles.copyMeta} numberOfLines={1}>{similar ? [it.size ? formatBytes(it.size) : '', it.width ? `${it.width}×${it.height}` : ''].filter(Boolean).join(' · ') : formatDate(it.creationTime)}</Text>
                       </Pressable>
                     );
                   })}

@@ -3,6 +3,7 @@
  * for both modes. Photos use the gallery (MediaStore media); files use the
  * native module over documents.
  */
+import { findSimilar as iosSimilar } from './iosOps';
 import type { Ionicons } from '@expo/vector-icons';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { fromUri, IS_DESKTOP, IS_IOS, toUri } from './platform';
@@ -485,6 +486,7 @@ export async function findDuplicates(mode: Mode, onProgress: (done: number, tota
 
 /** Look-alike photos: each group leads with the largest file, the likely best shot. */
 export async function findSimilar(max: number, onProgress: (done: number, total: number) => void): Promise<Item[][]> {
+  if (IS_IOS) return iosSimilar(max, onProgress);
   const sub = native().addListener('onScanProgress', (e) => onProgress(e.done, e.total));
   try {
     const groups = await native().findSimilar(max);

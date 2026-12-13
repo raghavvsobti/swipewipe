@@ -24,10 +24,10 @@ export function fromUri(uri: string): string {
 }
 
 /**
- * iOS gives apps a sandbox and the Photos library, nothing else. No file manager,
- * no installed-app list, no junk folders, no shared audio. Photos mode is the whole app there.
+ * iOS gives apps a sandbox and the Photos library. No file manager, no installed-app
+ * list, no shared audio. Photos and phone health run there; the rest stays Android and desktop.
  */
-export const IOS_OFF = { filesMode: false, audioMode: false, appsMode: false, phoneMode: false, duplicates: false } as const;
+export const IOS_OFF = { filesMode: false, audioMode: false, appsMode: false } as const;
 
 /** Same look everywhere: iOS has no font called "monospace". */
 export const MONO = IS_IOS ? 'Menlo' : Platform.OS === 'web' ? 'ui-monospace, Menlo, Consolas, monospace' : 'monospace';

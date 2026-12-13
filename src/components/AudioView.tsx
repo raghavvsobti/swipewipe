@@ -1,3 +1,4 @@
+import { IS_DESKTOP } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -88,7 +89,7 @@ export function AudioCardFace({ item }: { item: Item }) {
         <Text style={styles.pill}>{formatBytes(item.size)}</Text>
         <Text style={styles.pill}>{formatDate(item.creationTime)}</Text>
       </View>
-      <Text style={styles.hint}>Tap to listen</Text>
+      <Text style={styles.hint}>{IS_DESKTOP ? 'Click' : 'Tap'} to listen</Text>
     </LinearGradient>
   );
 }

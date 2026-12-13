@@ -239,7 +239,35 @@ function audioType(r) {
   if (/voice|record|memo|ptt/.test(p) || ['amr', 'opus'].includes(extOf(r.name))) return 'voice';
   return 'music';
 }
-const toAudio = (r) => ({ id: r.id, path: r.path, name: r.name, title: r.name.replace(/\.[^.]+$/, ''), artist: '', album: path.basename(path.dirname(r.path)), duration: 0, size: r.size, date: r.date, mime: r.mime });
+// Song tags: title, artist, album, length and cover, read once per file.
+let mmLib = null;
+const tags = new Map();
+async function readTags(p) {
+  if (tags.has(p)) return tags.get(p);
+  let t = null;
+  try {
+    mmLib = mmLib || (await import('music-metadata'));
+    const m = await mmLib.parseFile(p, { duration: true, skipCovers: false });
+    t = { title: m.common.title, artist: m.common.artist, album: m.common.album, duration: m.format.duration || 0, cover: m.common.picture && m.common.picture[0] };
+  } catch {}
+  tags.set(p, t);
+  return t;
+}
+async function toAudio(r) {
+  const t = await readTags(r.path);
+  return {
+    id: r.id,
+    path: r.path,
+    name: r.name,
+    title: (t && t.title) || r.name.replace(/\.[^.]+$/, ''),
+    artist: (t && t.artist) || '',
+    album: (t && t.album) || path.basename(path.dirname(r.path)),
+    duration: t ? t.duration : 0,
+    size: r.size,
+    date: r.date,
+    mime: r.mime,
+  };
+}
 
 async function dirSize(dir, depth = 0) {
   let total = 0;
@@ -297,7 +325,7 @@ function makeOps(send) {
       let rows = await catalog('audio');
       if (filter && filter !== 'all') rows = rows.filter((r) => audioType(r) === filter);
       const p = page(sortRows(within(rows, from, to), sort), offset, limit);
-      return { ...p, items: p.items.map(toAudio) };
+      return { ...p, items: await Promise.all(p.items.map(toAudio)) };
     },
     async audioDates() {
       return (await catalog('audio')).map((r) => ({ id: r.id, date: r.date }));
@@ -305,8 +333,10 @@ function makeOps(send) {
     async audioFolders() {
       return foldersOf(await catalog('audio'));
     },
-    async audioArt() {
-      return null;
+    async audioArt(id) {
+      const t = await readTags(current(id));
+      if (!t || !t.cover) return null;
+      return `data:${t.cover.format || 'image/jpeg'};base64,${Buffer.from(t.cover.data).toString('base64')}`;
     },
     async moveFiles(paths, folder) {
       const dir = resolveTarget(folder);

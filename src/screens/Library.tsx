@@ -412,7 +412,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
           </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={styles.title} numberOfLines={1}>{section === 'albums' && album ? album.title : 'Library'}</Text>
-            <Text style={styles.sub}>Long-press a photo to select</Text>
+            <Text style={styles.sub}>{IS_DESKTOP ? 'Hold the mouse on a photo to select' : 'Long-press a photo to select'}</Text>
           </View>
           {section === 'lists' && tab !== FAV && (
             <Pressable onPress={() => categoryMenu(tab)} hitSlop={10} style={styles.back}>
