@@ -1,3 +1,4 @@
+import { toUri } from './platform';
 import SwipeWipeMedia from '../modules/swipewipe-media';
 import { load, save } from './persist';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -437,13 +438,13 @@ export function StoreProvider({
       for (const [id, it] of byId) {
         const f = found[id];
         if (!f) missing.push(it);
-        else if (`file://${f.path}` !== it.uri) moved[id] = { id, uri: `file://${f.path}` };
+        else if (toUri(f.path) !== it.uri) moved[id] = { id, uri: toUri(f.path) };
       }
       if (missing.length) {
         const hits = await SwipeWipeMedia!.findByName(missing.map((m) => m.filename), missing.map((m) => m.size || 0));
         missing.forEach((m, i) => {
           const h = hits.at(i);
-          if (h) moved[m.id] = { id: h.id, uri: `file://${h.path}` };
+          if (h) moved[m.id] = { id: h.id, uri: toUri(h.path) };
         });
       }
       remap(moved);

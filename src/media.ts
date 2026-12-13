@@ -6,7 +6,7 @@ import * as Sharing from 'expo-sharing';
 import { Share } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Linking } from 'react-native';
-import { IS_IOS } from './platform';
+import { IS_DESKTOP, IS_IOS, fromUri } from './platform';
 import SwipeWipeMedia from '../modules/swipewipe-media';
 import { monthKey } from './theme';
 
@@ -99,6 +99,11 @@ const BOTH = [ML.MediaType.photo, ML.MediaType.video];
 
 /** A random moment between the oldest photo and now. */
 export async function randomMoment(): Promise<number> {
+  if (IS_DESKTOP && SwipeWipeMedia) {
+    const dates = await SwipeWipeMedia.fileDates('media');
+    const oldest = dates.reduce((m, d) => Math.min(m, d.date || m), Date.now() - 365 * 864e5);
+    return Math.round(oldest + Math.random() * (Date.now() - oldest));
+  }
   const r = await ML.getAssetsAsync({ first: 1, mediaType: BOTH, sortBy: [[ML.SortBy.creationTime, true]] });
   const oldest = r.assets.at(0)?.creationTime || Date.now() - 365 * 864e5;
   return Math.round(oldest + Math.random() * (Date.now() - oldest));
@@ -306,7 +311,7 @@ async function sameNameStragglers(name: string): Promise<Item[]> {
 
 /** Merges every set of same-name albums into one DCIM/<name> album. Returns groups merged. */
 export async function mergeDuplicateAlbums(onGroup?: (name: string) => void): Promise<{ groups: number; moved: Moved }> {
-  if (IS_IOS) return { groups: 0, moved: {} };
+  if (IS_IOS || IS_DESKTOP) return { groups: 0, moved: {} };
   if (!SwipeWipeMedia) throw new Error('Needs Android 11 or newer');
   const albums = await ML.getAlbumsAsync();
   const byName = new Map<string, ML.Album[]>();
@@ -445,6 +450,11 @@ export async function shareItem(item: Item): Promise<void> {
     await Share.share({ message: `${item.filename}: https://play.google.com/store/apps/details?id=${item.id}` });
     return;
   }
+  if (IS_DESKTOP && SwipeWipeMedia?.showInFolder) {
+    // Computers share from the folder: Finder and Explorer have the share menu.
+    await SwipeWipeMedia.showInFolder(fromUri(item.uri));
+    return;
+  }
   let src = item.uri;
   if (IS_IOS && src.startsWith('ph://')) {
     // Photos library items have no file path until iOS hands one over.
@@ -465,6 +475,7 @@ export async function shareItem(item: Item): Promise<void> {
 
 /** Opens the item in the phone's gallery or video player. */
 export async function openInGallery(item: Item): Promise<void> {
+  if (IS_DESKTOP && SwipeWipeMedia?.openPath) return SwipeWipeMedia.openPath(fromUri(item.uri));
   if (IS_IOS) {
     await Linking.openURL('photos-redirect://');
     return;

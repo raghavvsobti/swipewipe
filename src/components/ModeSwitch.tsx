@@ -1,3 +1,4 @@
+import { IS_DESKTOP } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,7 +12,7 @@ const MODES: { id: Mode; label: string; icon: keyof typeof Ionicons.glyphMap }[]
   { id: 'files', label: 'Files', icon: 'document-text' },
   { id: 'audio', label: 'Audio', icon: 'musical-notes' },
   { id: 'apps', label: 'Apps', icon: 'apps' },
-  { id: 'phone', label: 'Phone', icon: 'speedometer' },
+  { id: 'phone', label: IS_DESKTOP ? 'Computer' : 'Phone', icon: 'speedometer' },
 ];
 
 /** Photos / Files / Apps / Phone, full width. Hidden modes follow Settings. */

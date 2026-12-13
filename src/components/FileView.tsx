@@ -1,3 +1,4 @@
+import { IS_DESKTOP } from '../platform';
 import { MONO } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -152,6 +153,10 @@ export function FileViewer({
   onOpenExternal: () => void;
 }) {
   const e = ext(item);
+  if (item.kind === 'pdf' && IS_DESKTOP && active) {
+    // Desktop: the built-in PDF reader, with its own zoom, search and pages.
+    return React.createElement('iframe', { src: item.uri, title: item.filename, style: { width, height, border: 0, background: '#fff' } });
+  }
   if (item.kind === 'pdf') {
     return <PdfPages item={item} width={width} height={height} active={active} onZoomChange={onZoomChange} onSingleTap={onSingleTap} />;
   }

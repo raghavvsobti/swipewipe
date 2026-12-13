@@ -1,3 +1,4 @@
+import { IS_DESKTOP } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from '../haptics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -307,7 +308,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         moveTo(mode, [item], albumName)
           .then((moved) => {
             store.markSynced(list, albumName, [item.id], moved);
-            setToast(`Also in gallery album "${albumName}"`);
+            setToast(`Also in ${IS_DESKTOP ? 'folder' : 'gallery album'} "${albumName}"`);
             getAlbumTitles(true).then(setTitles);
           })
           .catch((e) => setToast(describeError(e)));
@@ -418,6 +419,30 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     setOffset(offset + 1);
   };
   const trashBytes = store.trash.reduce((a, t) => a + (t.size || 0), 0);
+
+  // Desktop keys: ← wipe, → keep, ↑ favorite, Z undo, [ and ] flip, Space or Enter opens.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    if (view !== 'deck' || viewIndex !== null || organizing || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key;
+    if (k === 'ArrowLeft') doSwipe('left');
+    else if (k === 'ArrowRight') doSwipe('right');
+    else if (k === 'ArrowUp' && config.swipeUpFavorite) doSwipe('up');
+    else if ((k === 'z' || k === 'Z' || k === 'Backspace') && config.undo) setToast(doUndo() ? 'Last swipe undone' : 'Nothing to undo');
+    else if (k === '[' && config.prevNext) goPrev();
+    else if (k === ']' && config.prevNext) goNext();
+    else if ((k === ' ' || k === 'Enter') && visible.length) setViewIndex(offset);
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+    const h = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
@@ -625,7 +650,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
                   setSelected(new Set([it.id]));
                   setView('grid');
                 }}
-                albumName={!config.cardBadges ? undefined : item.isFile ? folderOf(item) : item.albumId ? titles[item.albumId] : undefined}
+                albumName={!config.cardBadges ? undefined : item.isFile || IS_DESKTOP ? folderOf(item) : item.albumId ? titles[item.albumId] : undefined}
                 cats={config.cardBadges ? store.catsOf(item.id) : undefined}
                 fav={config.cardBadges && store.isFav(item.id)}
                 allowUp={config.swipeUpFavorite}
@@ -670,7 +695,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         <RoundButton icon="folder-open" size={46} color={colors.accent} disabled={!top3.length} onPress={() => { tap(); setOrganizing(true); }} />
       </View>
       <Text style={styles.hint} numberOfLines={1} adjustsFontSizeToFit>
-        {config.swipeUpFavorite ? '← wipe · ↑ favorite · keep →' : '← wipe · keep →'} · hold to select{config.shakeUndo ? ' · shake to undo' : ''}
+        {config.swipeUpFavorite ? '← wipe · ↑ favorite · keep →' : '← wipe · keep →'} · {IS_DESKTOP ? 'arrow keys work · Z undoes' : `hold to select${config.shakeUndo ? ' · shake to undo' : ''}`}
       </Text>
       </>
       )}

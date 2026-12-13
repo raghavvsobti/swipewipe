@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { setHapticsEnabled } from './haptics';
-import { IOS_OFF, IS_IOS } from './platform';
+import { DESKTOP_OFF, IOS_OFF, IS_DESKTOP, IS_IOS } from './platform';
 
 /** Every feature a person can switch off. Defaults: everything on. */
 export type Config = {
@@ -108,7 +108,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
   const showTutorial = ready && !tutorialSeen && (forced || config.tutorialOnLaunch);
 
   // Features iOS cannot support stay off, whatever was saved.
-  const effective = useMemo(() => (IS_IOS ? { ...config, ...IOS_OFF } : config), [config]);
+  const effective = useMemo(() => (IS_IOS ? { ...config, ...IOS_OFF } : IS_DESKTOP ? { ...config, ...DESKTOP_OFF } : config), [config]);
 
   const value = useMemo(
     () => ({ config: effective, ready, set, reset, tutorialSeen, markTutorialSeen, replayTutorial, showTutorial }),

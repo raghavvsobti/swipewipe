@@ -1,3 +1,4 @@
+import { IS_DESKTOP } from './src/platform';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -89,6 +90,11 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   const [filter, setFilter] = useState<Filter>({ kind: 'recent' });
 
   const check = useCallback(async () => {
+    // Desktop reads your own folders: no permission screen.
+    if (IS_DESKTOP) {
+      setPerm('granted');
+      return;
+    }
     if (mode === 'files') {
       setPerm((await hasFileAccess()) ? 'granted' : 'ask');
       return;
@@ -153,7 +159,7 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={IS_DESKTOP ? styles.desk : { flex: 1 }}>
       {screen === 'home' && mode === 'phone' && (
         <Phone setMode={setMode} openSettings={() => setScreen('settings')} openProgress={() => setScreen('progress')} />
       )}
@@ -245,6 +251,8 @@ function FilesAccess({ onBack }: { onBack: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  // Desktop: wide windows keep the phone-width column in the middle.
+  desk: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
   access: { flex: 1, paddingHorizontal: 24 },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   backText: { color: colors.text, fontWeight: '700' },

@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule, type EventSubscription } from 'expo';
+import { desktopModule } from './desktop';
 
 export type NativeFile = {
   id: string;
@@ -107,8 +108,9 @@ type SwipeWipeMediaModule = {
   rkRead(key: string): Promise<string | null>;
   mediaPaths(ids: string[]): Promise<Record<string, { path: string; size: number }>>;
   findByName(names: string[], sizes: number[]): Promise<({ id: string; path: string } | null)[]>;
-  fileDates(): Promise<{ id: string; date: number }[]>;
-  fileFolders(): Promise<NativeFolder[]>;
+  /** cat is desktop only: 'media' for photos and videos, otherwise documents. */
+  fileDates(cat?: 'media' | 'docs'): Promise<{ id: string; date: number }[]>;
+  fileFolders(cat?: 'media' | 'docs'): Promise<NativeFolder[]>;
   moveFiles(paths: string[], folder: string): Promise<Record<string, string>>;
   renameFolder(path: string, newName: string): Promise<string>;
   deleteFiles(paths: string[]): Promise<number>;
@@ -119,7 +121,14 @@ type SwipeWipeMediaModule = {
   findDuplicates(kind: 'media' | 'files' | 'audio'): Promise<NativeFile[][]>;
   /** Look-alike photos (bursts, retakes). max > 0 scans only the newest photos. */
   findSimilar(max: number): Promise<NativeFile[][]>;
+  /** Desktop only. */
+  openPath?(path: string): Promise<void>;
+  showInFolder?(path: string): Promise<void>;
+  storeRead?(key: string): Promise<string | null>;
+  storeWrite?(key: string, text: string): Promise<void>;
+  planReminders?(list: { at: number; title: string; body: string }[]): Promise<void>;
   addListener(event: 'onScanProgress', cb: (e: { done: number; total: number }) => void): EventSubscription;
 };
 
-export default requireOptionalNativeModule<SwipeWipeMediaModule>('SwipeWipeMedia');
+// Android: the Kotlin module. Desktop app: the same calls over IPC. iOS and plain web: null.
+export default (requireOptionalNativeModule<SwipeWipeMediaModule>('SwipeWipeMedia') ?? desktopModule()) as SwipeWipeMediaModule | null;

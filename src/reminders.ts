@@ -1,3 +1,5 @@
+import SwipeWipeMedia from '../modules/swipewipe-media';
+import { IS_DESKTOP } from './platform';
 import * as Notifications from 'expo-notifications';
 
 const CHANNEL = 'daily-reminder';
@@ -13,6 +15,7 @@ Notifications.setNotificationHandler({
 });
 
 export async function askPermission(): Promise<boolean> {
+  if (IS_DESKTOP) return true;
   try {
     await Notifications.setNotificationChannelAsync(CHANNEL, {
       name: 'Daily reminder',
@@ -43,6 +46,18 @@ const LINES = [
  * Runs again whenever the app opens, the goal is met or the time changes.
  */
 export async function planReminders(opts: { on: boolean; hour: number; minute: number; streak: number; todayDone: boolean; goal: number }) {
+  if (IS_DESKTOP) {
+    const list: { at: number; title: string; body: string }[] = [];
+    const now = new Date();
+    for (let i = 0; opts.on && i < DAYS_AHEAD; i++) {
+      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, opts.hour, opts.minute, 0);
+      if (at.getTime() <= now.getTime() || (i === 0 && opts.todayDone)) continue;
+      const days = i === 0 ? opts.streak : 0;
+      list.push({ at: at.getTime(), title: days > 0 ? `🔥 Keep your ${days}-day streak alive` : '🧹 Time for a quick SwipeWipe', body: `${LINES.at(i % LINES.length)} Goal: ${opts.goal} swipes.` });
+    }
+    await SwipeWipeMedia?.planReminders?.(list).catch(() => {});
+    return;
+  }
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
     if (!opts.on) return;
@@ -67,6 +82,10 @@ export async function planReminders(opts: { on: boolean; hour: number; minute: n
 }
 
 export async function sendTest() {
+  if (IS_DESKTOP) {
+    await SwipeWipeMedia?.planReminders?.([{ at: Date.now() + 3000, title: '🔥 SwipeWipe reminder', body: 'This is how your daily reminder looks.' }]).catch(() => {});
+    return;
+  }
   try {
     await Notifications.scheduleNotificationAsync({
       content: { title: '🔥 SwipeWipe reminder', body: 'This is how your daily reminder looks.' },

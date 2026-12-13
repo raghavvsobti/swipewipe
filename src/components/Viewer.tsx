@@ -1,3 +1,4 @@
+import { IS_DESKTOP } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -74,6 +75,24 @@ export function Viewer({ items, index, onClose, actions, onUninstall }: Props) {
 
   const item = items[cur];
   const close = () => onClose(cur);
+
+  // Desktop: ← and → flip pages, Escape closes (the window handles Escape itself).
+  const goRef = useRef(go);
+  goRef.current = go;
+  const curRef = useRef(cur);
+  curRef.current = cur;
+  useEffect(() => {
+    if (!IS_DESKTOP || !visible) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') goRef.current(curRef.current - 1);
+      else if (e.key === 'ArrowRight') goRef.current(curRef.current + 1);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }, [visible]);
   const playing = visible && settled && !!(item?.isVideo || item?.isAudio) && !paused;
   const player = useSharedVideo(visible ? item : null, muted, playing);
   const mode = useMode();

@@ -1,3 +1,4 @@
+import { IS_DESKTOP } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -149,7 +150,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
       if (toMove.length) store.markSynced(tab, albumName, toMove.map((i) => i.id), moved);
       if (elsewhere.length) store.markListDone(tab, elsewhere.map((i) => i.id));
       const skipped = elsewhere.length ? ` ${elsewhere.length} skipped, they already sit in another album.` : '';
-      setMsg(`${toMove.length} moved to "${albumName}" in your gallery.${skipped}`);
+      setMsg(`${toMove.length} moved to "${albumName}" ${IS_DESKTOP ? ' in Pictures' : ' in your gallery'}.${skipped}`);
       setAlbums(null);
     } catch (e) {
       setMsg(describeError(e));
@@ -436,7 +437,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
             >
               <Ionicons name={s === 'lists' ? 'pricetags' : 'folder'} size={15} color={section === s ? '#fff' : colors.muted} />
               <Text style={[styles.segText, section === s && { color: '#fff' }]}>
-                {s === 'lists' ? 'Categories' : files ? 'Folders' : 'Phone albums'}
+                {s === 'lists' ? 'Categories' : files || IS_DESKTOP ? 'Folders' : 'Phone albums'}
               </Text>
             </Pressable>
           ))}
@@ -519,7 +520,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
                 <View style={styles.autoRow}>
                   <Ionicons name="images-outline" size={18} color={colors.accent} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.autoTitle} numberOfLines={1}>Gallery album "{albumName}"</Text>
+                    <Text style={styles.autoTitle} numberOfLines={1}>{IS_DESKTOP ? 'Folder' : 'Gallery album'} "{albumName}"</Text>
                     <Text style={styles.autoSub}>Auto-add new photos here to the album. Your phone asks each time.</Text>
                   </View>
                   <Switch
@@ -537,7 +538,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
                   <View style={styles.syncBox}>
                     {pendingSync.length > 0 ? (
                       <GradientButton
-                        label={syncing ? 'Moving…' : `Turn into gallery album (${pendingSync.length})`}
+                        label={syncing ? 'Moving…' : `${IS_DESKTOP ? 'Turn into folder' : 'Turn into gallery album'} (${pendingSync.length})`}
                         icon="cloud-upload"
                         colorsList={['#7B61FF', '#C84BFF']}
                         onPress={sync}
@@ -546,7 +547,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
                     ) : (
                       <View style={styles.syncedRow}>
                         <Ionicons name="checkmark-circle" size={18} color={colors.keep} />
-                        <Text style={styles.syncedText}>All in your gallery album "{albumName}"</Text>
+                        <Text style={styles.syncedText}>All in your {IS_DESKTOP ? 'folder' : 'gallery album'} "{albumName}"</Text>
                       </View>
                     )}
                   </View>
@@ -660,6 +661,13 @@ function AlbumRow({ album, onPress, onMenu }: { album: Album; onPress: () => voi
   const [cover, setCover] = useState<Item | null>(null);
   useEffect(() => {
     if (mode === 'files' || mode === 'audio') return;
+    if (IS_DESKTOP) {
+      // Desktop albums are folders: the newest picture inside is the cover.
+      fetchAlbumItems(mode, album)
+        .then((items) => setCover(items[0] ?? null))
+        .catch(() => {});
+      return;
+    }
     ML.getAssetsAsync({ album: album.id, first: 1, mediaType: [ML.MediaType.photo, ML.MediaType.video] })
       .then((r) => {
         const a = r.assets[0];

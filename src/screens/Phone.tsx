@@ -1,3 +1,4 @@
+import { IS_DESKTOP } from '../platform';
 import { MONO } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -61,6 +62,8 @@ function Bar({ value, color }: { value: number; color: string }) {
 }
 
 /** Phone health: storage, junk, RAM, battery and app caches, with honest limits. */
+const OS = !IS_DESKTOP ? 'Android' : (globalThis as { swipewipe?: { platform: string } }).swipewipe?.platform === 'darwin' ? 'macOS' : 'Windows';
+
 export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mode) => void; openSettings: () => void; openProgress: () => void }) {
   const insets = useSafeAreaInsets();
   const { config } = useConfig();
@@ -205,7 +208,7 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text style={styles.logo}>
-            Phone<Text style={{ color: colors.keep }}>Health</Text>
+            {IS_DESKTOP ? 'Computer' : 'Phone'}<Text style={{ color: colors.keep }}>Health</Text>
           </Text>
           <Text style={styles.sub}>Storage, junk, memory and battery</Text>
         </View>
@@ -273,7 +276,7 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
                   </Pressable>
                   <Pressable style={styles.smallBtn} onPress={() => { tap(); native.openSetting('storage'); }}>
                     <Ionicons name="open-outline" size={14} color={colors.text} />
-                    <Text style={styles.smallBtnText}>Android storage</Text>
+                    <Text style={styles.smallBtnText}>{OS} storage</Text>
                   </Pressable>
                 </View>
               </>
@@ -291,7 +294,9 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
             ) : junk === null ? (
               <>
                 <Text style={styles.note}>
-                  Finds leftover install files, thumbnail caches, empty folders, old downloads and WhatsApp extras. You choose each group before anything goes.
+                  {IS_DESKTOP
+                    ? 'Finds old temporary files and installers left in Downloads. You choose each group, and it all goes to the Trash first.'
+                    : 'Finds leftover install files, thumbnail caches, empty folders, old downloads and WhatsApp extras. You choose each group before anything goes.'}
                 </Text>
                 <GradientButton label={scanning ? 'Scanning…' : 'Scan for junk'} icon="search" colorsList={gradients.brand} onPress={scan} disabled={scanning} />
               </>
@@ -374,10 +379,10 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
                 </Text>
                 <Bar value={ramUsed / memory.total} color={ramUsed / memory.total > 0.85 ? colors.del : colors.accent} />
                 <Text style={styles.note}>
-                  {memory.low ? 'Android reports low memory right now.' : `${formatBytes(memory.available)} free. Android uses spare RAM on purpose to keep apps quick.`}
+                  {memory.low ? `${OS} reports low memory right now.` : `${formatBytes(memory.available)} free. ${OS} uses spare RAM on purpose to keep apps quick.`}
                 </Text>
-                <Text style={styles.subHead}>Active in the last 3 hours</Text>
-                {!usageOk ? (
+                {!IS_DESKTOP && <Text style={styles.subHead}>Active in the last 3 hours</Text>}
+                {IS_DESKTOP ? null : !usageOk ? (
                   <UsageAsk />
                 ) : recent.length === 0 ? (
                   <Text style={styles.note}>No other apps used recently.</Text>
@@ -392,30 +397,38 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
                     </View>
                   ))
                 )}
-                <Text style={styles.fine}>Android does not let apps see each other's exact RAM. Recently active apps are the likely users.</Text>
+                {IS_DESKTOP ? (
+                  <Text style={styles.fine}>SwipeWipe itself uses {formatBytes(memory.own)}. Activity Monitor on a Mac or Task Manager on Windows shows each app.</Text>
+                ) : (
+                  <Text style={styles.fine}>Android does not let apps see each other's exact RAM. Recently active apps are the likely users.</Text>
+                )}
               </>
             ) : (
               <ActivityIndicator color={colors.accent} />
             )}
           </Card>
 
-          <Card title="Battery" icon="battery-half" delay={240}>
+          {!(IS_DESKTOP && battery && battery.percent < 0) && <Card title="Battery" icon="battery-half" delay={240}>
             {battery ? (
               <>
                 <View style={styles.battRow}>
                   <Text style={[styles.battPct, { color: battery.percent < 20 ? colors.del : colors.keep }]}>{Math.round(battery.percent)}%</Text>
                   <View style={{ flex: 1, gap: 4 }}>
                     <Text style={styles.battLine}>
-                      {battery.charging ? '⚡ Charging' : 'On battery'} · {Math.abs(Math.round(battery.currentMa))} mA
+                      {battery.charging ? '⚡ Charging' : 'On battery'}{IS_DESKTOP ? '' : ` · ${Math.abs(Math.round(battery.currentMa))} mA`}
                     </Text>
-                    <Text style={[styles.battLine, { color: battery.temperature >= 40 ? colors.del : battery.temperature >= 37 ? colors.gold : colors.text }]}>
-                      🌡 {battery.temperature.toFixed(1)}°C · Health {battery.health}
-                    </Text>
-                    <Text style={styles.battLine}>{battery.voltage.toFixed(2)} V</Text>
+                    {!IS_DESKTOP && (
+                      <>
+                        <Text style={[styles.battLine, { color: battery.temperature >= 40 ? colors.del : battery.temperature >= 37 ? colors.gold : colors.text }]}>
+                          🌡 {battery.temperature.toFixed(1)}°C · Health {battery.health}
+                        </Text>
+                        <Text style={styles.battLine}>{battery.voltage.toFixed(2)} V</Text>
+                      </>
+                    )}
                   </View>
                 </View>
-                <Text style={styles.subHead}>Screen time today (biggest battery users)</Text>
-                {!usageOk ? (
+                {!IS_DESKTOP && <Text style={styles.subHead}>Screen time today (biggest battery users)</Text>}
+                {IS_DESKTOP ? null : !usageOk ? (
                   <UsageAsk />
                 ) : today.length === 0 ? (
                   <Text style={styles.note}>No screen time yet today.</Text>
@@ -432,15 +445,15 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
                 )}
                 <Pressable style={[styles.smallBtn, { alignSelf: 'flex-start', marginTop: 6 }]} onPress={() => { tap(); native.openSetting('battery'); }}>
                   <Ionicons name="open-outline" size={14} color={colors.text} />
-                  <Text style={styles.smallBtnText}>Android battery usage</Text>
+                  <Text style={styles.smallBtnText}>{OS} battery usage</Text>
                 </Pressable>
               </>
             ) : (
               <ActivityIndicator color={colors.accent} />
             )}
-          </Card>
+          </Card>}
 
-          <Card title="App caches" icon="layers" delay={300}>
+          {!IS_DESKTOP && <Card title="App caches" icon="layers" delay={300}>
             {!usageOk ? (
               <UsageAsk />
             ) : caches === null ? (
@@ -461,7 +474,7 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
                 ))}
               </>
             )}
-          </Card>
+          </Card>}
         </ScrollView>
       )}
 

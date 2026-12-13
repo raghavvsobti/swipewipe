@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { Accelerometer } from 'expo-sensors';
 import { useEffect, useRef } from 'react';
 import { useSharedValue } from 'react-native-reanimated';
@@ -14,7 +15,8 @@ export function useMotion(enabled: boolean, onShake?: () => void) {
   cb.current = onShake;
 
   useEffect(() => {
-    if (!enabled) return;
+    // Computers have no motion sensor.
+    if (!enabled || Platform.OS === 'web') return;
     let first = 0;
     let hits = 0;
     let last = 0;

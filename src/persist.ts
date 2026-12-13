@@ -7,6 +7,7 @@
  * - Old AsyncStorage data migrates on first load, read in chunks if the row grew too big.
  * - If nothing loads, the caller must not save, so a failed load never wipes real data.
  */
+import { IS_DESKTOP } from './platform';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FS from 'expo-file-system/legacy';
 import SwipeWipeMedia from '../modules/swipewipe-media';
@@ -34,6 +35,16 @@ export type Loaded<T> = { ok: true; data: T | null; source: string } | { ok: fal
 
 /** ok:false means something exists but could not be read: do not save over it. */
 export async function load<T>(key: string): Promise<Loaded<T>> {
+  if (IS_DESKTOP) {
+    try {
+      const raw = await SwipeWipeMedia!.storeRead!(key);
+      if (raw) return { ok: true, data: JSON.parse(raw) as T, source: 'file' };
+      const old = await AsyncStorage.getItem(key).catch(() => null);
+      return { ok: true, data: old ? (JSON.parse(old) as T) : null, source: old ? 'asyncstorage' : 'file' };
+    } catch {
+      return { ok: false };
+    }
+  }
   try {
     await ensureDir();
   } catch {
@@ -69,6 +80,10 @@ const lastBackupDay: Record<string, string> = {};
 
 export async function save(key: string, data: unknown): Promise<void> {
   const json = JSON.stringify(data);
+  if (IS_DESKTOP) {
+    await SwipeWipeMedia!.storeWrite!(key, json);
+    return;
+  }
   const target = file(key);
   const tmp = file(key, '.tmp');
   await ensureDir();

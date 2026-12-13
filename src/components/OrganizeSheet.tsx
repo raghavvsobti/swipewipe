@@ -1,3 +1,4 @@
+import { IS_DESKTOP } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -129,7 +130,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
           <ScrollView style={{ maxHeight: height * 0.8 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Text style={styles.title}>{bulk ? `Organize ${count} items` : 'Organize'}</Text>
             <Text style={styles.sub}>
-              {currentAlbum && !bulk ? `Now in ${files ? 'folder' : 'gallery album'} "${currentAlbum}". ` : ''}It counts as kept.
+              {currentAlbum && !bulk ? `Now in ${files || IS_DESKTOP ? 'folder' : 'gallery album'} "${currentAlbum}". ` : ''}It counts as kept.
             </Text>
 
             <View style={styles.search}>
@@ -182,7 +183,7 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
                       color={tab === t ? '#fff' : colors.muted}
                     />
                     <Text style={[styles.tabText, tab === t && { color: '#fff' }]}>
-                      {t === 'cats' ? `Categories${picked.length ? ` · ${picked.length}` : ''}` : files ? 'Folders' : 'Phone albums'}
+                      {t === 'cats' ? `Categories${picked.length ? ` · ${picked.length}` : ''}` : files || IS_DESKTOP ? 'Folders' : 'Phone albums'}
                     </Text>
                   </Pressable>
                 ))}

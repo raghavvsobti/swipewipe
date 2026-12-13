@@ -1,0 +1,74 @@
+{
+  "name": "swipewipe-desktop",
+  "productName": "SwipeWipe",
+  "version": "1.18.0",
+  "description": "Swipe to clean your photos, files and music",
+  "main": "main.js",
+  "author": "SwipeWipe",
+  "private": true,
+  "scripts": {
+    "web": "cd .. && npx expo export --platform web --output-dir desktop/web",
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "dependencies": {
+    "image-size": "^2.0.2"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.raghavvsobti.swipewipe",
+    "productName": "SwipeWipe",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "ops.js",
+      "store.js",
+      "preload.js",
+      "web/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.photography",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "extendInfo": {
+        "NSDesktopFolderUsageDescription": "SwipeWipe cleans photos and files on your Desktop.",
+        "NSDocumentsFolderUsageDescription": "SwipeWipe cleans files in Documents.",
+        "NSDownloadsFolderUsageDescription": "SwipeWipe cleans files in Downloads."
+      }
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": null
+  },
+  "repository": "https://github.com/raghavvsobti/swipewipe"
+}

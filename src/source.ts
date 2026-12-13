@@ -5,7 +5,7 @@
  */
 import type { Ionicons } from '@expo/vector-icons';
 import * as IntentLauncher from 'expo-intent-launcher';
-import { IS_IOS } from './platform';
+import { fromUri, IS_DESKTOP, IS_IOS, toUri } from './platform';
 import SwipeWipeMedia, { type NativeApp, type NativeAudio, type NativeFile } from '../modules/swipewipe-media';
 import {
   deleteItems as deletePhotos,
@@ -37,7 +37,7 @@ const native = () => {
 export function fileToItem(f: NativeFile): Item {
   return {
     id: f.id,
-    uri: `file://${f.path}`,
+    uri: toUri(f.path),
     isVideo: !!f.isVideo,
     width: 0,
     height: 0,
@@ -59,7 +59,7 @@ export function dupToItem(f: NativeFile, mode: Mode): Item {
   }
   return {
     id: f.id,
-    uri: `file://${f.path}`,
+    uri: toUri(f.path),
     isVideo: !!f.isVideo,
     width: f.width ?? 0,
     height: f.height ?? 0,
@@ -74,7 +74,7 @@ export function dupToItem(f: NativeFile, mode: Mode): Item {
 export function audioToItem(a: NativeAudio): Item {
   return {
     id: a.id,
-    uri: `file://${a.path}`,
+    uri: toUri(a.path),
     isVideo: false,
     width: 0,
     height: 0,
@@ -99,7 +99,7 @@ async function refreshPaths(items: Item[]): Promise<Moved> {
   const out: Moved = {};
   for (const it of items) {
     const f = found[it.id];
-    if (f) out[it.id] = { id: it.id, uri: `file://${f.path}` };
+    if (f) out[it.id] = { id: it.id, uri: toUri(f.path) };
   }
   return out;
 }
@@ -132,7 +132,7 @@ export async function allApps(force = false): Promise<Item[]> {
   return appCache.items;
 }
 
-export const pathOf = (item: Item) => decodeURIComponent(item.uri.replace(/^file:\/\//, ''));
+export const pathOf = (item: Item) => fromUri(item.uri);
 export const folderOf = (item: Item) => pathOf(item).split('/').slice(-2, -1)[0] ?? '';
 
 type FilterDef = { f: Filter; label: string; icon: keyof typeof Ionicons.glyphMap };
@@ -218,6 +218,7 @@ export async function loadPage(mode: Mode, filter: Filter, cursor?: string): Pro
     list.sort(sorter);
     return { items: list.slice(offset, offset + 40), cursor: String(offset + 40), hasMore: offset + 40 < list.length };
   }
+  if (mode === 'photos' && IS_DESKTOP) return desktopPhotoPage(filter, cursor);
   if (mode === 'photos' && filter.kind === 'largest') {
     const offset = cursor ? Number(cursor) : 0;
     const res = await native().mediaBySize(false, offset, 40);
@@ -243,8 +244,41 @@ export async function loadPage(mode: Mode, filter: Filter, cursor?: string): Pro
   return { items: res.items.map(fileToItem), cursor: String(offset + limit), hasMore: res.hasMore };
 }
 
+/** Desktop: photos and videos from Pictures, Videos, Desktop and Downloads, same filters as the phone. */
+async function desktopPhotoPage(filter: Filter, cursor?: string): Promise<Page> {
+  const offset = cursor ? Number(cursor) : 0;
+  const limit = 40;
+  const map = (r: { items: NativeFile[]; hasMore: boolean }, next: string) => ({ items: r.items.map((f) => dupToItem(f, 'photos')), cursor: next, hasMore: r.hasMore });
+  if (filter.kind === 'onthisday') {
+    // One year back per page: the 7 days around today's date in that year.
+    const back = cursor ? Number(cursor) : 1;
+    const now = new Date();
+    const y = now.getFullYear() - back;
+    const from = new Date(y, now.getMonth(), now.getDate() - 3).getTime();
+    const to = new Date(y, now.getMonth(), now.getDate() + 4).getTime();
+    const r = await native().queryFiles(['media'], 'date_desc', 0, 200, from, to, null);
+    return { items: r.items.map((f) => dupToItem(f, 'photos')), cursor: String(back + 1), hasMore: back < 20 };
+  }
+  let kinds = ['media'];
+  let sort = 'date_desc';
+  let from: number | null = null;
+  let to: number | null = null;
+  if (filter.kind === 'videos') kinds = ['video'];
+  if (filter.kind === 'screenshots') kinds = ['image', 'screenshot'];
+  if (filter.kind === 'oldest') sort = 'date_asc';
+  if (filter.kind === 'largest') sort = 'size_desc';
+  if (filter.kind === 'jump') to = filter.ts;
+  if (filter.kind === 'month') {
+    const [y, m] = filter.key.split('-').map(Number);
+    from = new Date(y, m - 1, 1).getTime();
+    to = new Date(y, m, 1).getTime();
+    sort = 'date_asc';
+  }
+  return map(await native().queryFiles(kinds, sort, offset, limit, from, to, null), String(offset + limit));
+}
+
 export async function scanMonths(mode: Mode, onProgress?: (n: number) => void): Promise<MonthStat[]> {
-  if (mode === 'photos') return scanPhotoMonths(onProgress);
+  if (mode === 'photos' && !IS_DESKTOP) return scanPhotoMonths(onProgress);
   if (mode === 'audio') {
     const rows = await native().audioDates();
     const m = new Map<string, MonthStat>();
@@ -271,7 +305,7 @@ export async function scanMonths(mode: Mode, onProgress?: (n: number) => void): 
     onProgress?.(apps.length);
     return [...m.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
   }
-  const rows = await native().fileDates();
+  const rows = await native().fileDates(mode === 'photos' ? 'media' : 'docs');
   const map = new Map<string, MonthStat>();
   for (const r of rows) {
     const k = monthKey(r.date);
@@ -290,8 +324,8 @@ export async function listAlbums(mode: Mode): Promise<Album[]> {
     const f = await native().audioFolders();
     return f.map((x) => ({ id: x.path, title: x.title, count: x.count }));
   }
-  if (mode === 'files') {
-    const f = await native().fileFolders();
+  if (mode === 'files' || IS_DESKTOP) {
+    const f = await native().fileFolders(mode === 'photos' ? 'media' : 'docs');
     return f.map((x) => ({ id: x.path, title: x.title, count: x.count }));
   }
   const a = await ML.getAlbumsAsync();
@@ -303,12 +337,12 @@ export async function albumItems(mode: Mode, album: Album): Promise<Item[]> {
     const res = await native().queryAudio('all', 'date_desc', 0, 5000, null, null);
     return res.items.filter((a) => a.path.startsWith(`${album.id}/`) && !a.path.slice(album.id.length + 1).includes('/')).map(audioToItem);
   }
-  if (mode === 'photos') return getAlbumItems(album.id);
+  if (mode === 'photos' && !IS_DESKTOP) return getAlbumItems(album.id);
   const out: Item[] = [];
   let offset = 0;
   for (let i = 0; i < 20; i++) {
-    const res = await native().queryFiles([], 'date_desc', offset, 500, null, null, album.id);
-    out.push(...res.items.map(fileToItem));
+    const res = await native().queryFiles(mode === 'photos' ? ['media'] : [], 'date_desc', offset, 500, null, null, album.id);
+    out.push(...res.items.map((f) => (mode === 'photos' ? dupToItem(f, 'photos') : fileToItem(f))));
     if (!res.hasMore) break;
     offset += 500;
   }
@@ -329,8 +363,8 @@ export async function moveToLabelFolders(mode: Mode, jobs: { item: Item; label: 
     return out;
   }
   const clean = (l: string) => l.replace(/[\\/:*?"<>|]/g, ' ').trim();
-  if (IS_IOS) {
-    // iPhone: a label becomes a Photos album that points at the same photo.
+  if (IS_IOS || IS_DESKTOP) {
+    // iPhone: a label becomes a Photos album. Desktop: a folder in Pictures.
     const byLabel = new Map<string, Item[]>();
     for (const j of jobs) byLabel.set(clean(j.label), [...(byLabel.get(clean(j.label)) ?? []), j.item]);
     const out: Moved = {};
@@ -348,13 +382,13 @@ export async function moveTo(mode: Mode, items: Item[], name: string, albumId?: 
     await native().moveToFolder(items.map((i) => i.id), albumId ? relDir(albumId) : `Music/${name}`);
     return refreshPaths(items);
   }
-  if (mode === 'photos') return movePhotos(items, name, albumId);
-  const target = albumId ?? `Documents/${name.replace(/[\\/:*?"<>|]/g, ' ').trim()}`;
+  if (mode === 'photos' && !IS_DESKTOP) return movePhotos(items, name, albumId);
+  const target = albumId ?? `${mode === 'photos' ? 'Pictures' : 'Documents'}/${name.replace(/[\\/:*?"<>|]/g, ' ').trim()}`;
   const map = await native().moveFiles(items.map(pathOf), target);
   const out: Moved = {};
   for (const it of items) {
     const np = map[pathOf(it)];
-    if (np) out[it.id] = { id: np, uri: `file://${np}` };
+    if (np) out[it.id] = { id: np, uri: toUri(np) };
   }
   return out;
 }
@@ -366,13 +400,13 @@ export async function renameAlbum(mode: Mode, album: Album, name: string): Promi
     await native().moveToFolder(items.map((i) => i.id), parent ? `${parent}/${name}` : `Music/${name}`);
     return refreshPaths(items);
   }
-  if (mode === 'photos') return renamePhotoAlbum(album.id, name);
+  if (mode === 'photos' && !IS_DESKTOP) return renamePhotoAlbum(album.id, name);
   const items = await albumItems(mode, album);
   const newDir = await native().renameFolder(album.id, name);
   const out: Moved = {};
   for (const it of items) {
     const np = `${newDir}/${it.filename}`;
-    out[it.id] = { id: np, uri: `file://${np}` };
+    out[it.id] = { id: np, uri: toUri(np) };
   }
   return out;
 }
@@ -383,9 +417,10 @@ export async function ungroupAlbum(mode: Mode, album: Album): Promise<Moved> {
     await native().moveToFolder(items.map((i) => i.id), 'Music');
     return refreshPaths(items);
   }
-  if (mode === 'photos') return ungroupPhotoAlbum(album.id);
+  if (mode === 'photos' && !IS_DESKTOP) return ungroupPhotoAlbum(album.id);
   const items = await albumItems(mode, album);
-  return moveTo(mode, items, 'Documents', 'Documents');
+  const home = mode === 'photos' ? 'Pictures' : 'Documents';
+  return moveTo(mode, items, home, home);
 }
 
 /** Apps: one Android uninstall dialog after another. Returns the ones actually removed. */
@@ -417,7 +452,7 @@ export async function deleteMany(mode: Mode, items: Item[]): Promise<boolean> {
     }
   }
   if (mode === 'apps') return (await uninstallApps(items)).length > 0;
-  if (mode === 'photos') return deletePhotos(items.map((i) => i.id));
+  if (mode === 'photos' && !IS_DESKTOP) return deletePhotos(items.map((i) => i.id));
   const n = await native().deleteFiles(items.map(pathOf));
   return n > 0;
 }
@@ -427,6 +462,7 @@ export async function openExternal(mode: Mode, item: Item): Promise<void> {
     if (!(await native().launchApp(item.id))) throw new Error('App cannot open');
     return;
   }
+  if (IS_DESKTOP) return native().openPath!(pathOf(item));
   if (mode === 'photos' && !item.isFile) return openInGallery(item);
   const uri = await native().contentUriForPath(pathOf(item));
   if (!uri) throw new Error('No app found');
@@ -460,13 +496,14 @@ export async function findSimilar(max: number, onProgress: (done: number, total:
 
 /** How many items this mode holds in total, for the "reviewed" meter. */
 export async function countAll(mode: Mode): Promise<number> {
+  if (mode === 'photos' && IS_DESKTOP) return (await native().fileDates('media')).length;
   if (mode === 'photos') {
     const r = await ML.getAssetsAsync({ first: 1, mediaType: [ML.MediaType.photo, ML.MediaType.video] });
     return r.totalCount;
   }
   if (mode === 'audio') return (await native().audioDates()).length;
   if (mode === 'apps') return (await allApps()).length;
-  if (mode === 'files') return (await native().fileDates()).length;
+  if (mode === 'files') return (await native().fileDates('docs')).length;
   return 0;
 }
 
