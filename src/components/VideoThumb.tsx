@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import SwipeWipeMedia from '../../modules/swipewipe-media';
 import type { Item } from '../media';
+import { IS_IOS } from '../platform';
 import { pathOf } from '../source';
 
 /**
@@ -54,6 +55,8 @@ export function useVideoThumb(item: Item | undefined, size: number): string | nu
       alive = false;
     };
   }, [item, key, size]);
+  // iOS draws a still for a video straight from its Photos address.
+  if (IS_IOS && item?.isVideo) return item.uri;
   return uri;
 }
 

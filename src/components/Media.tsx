@@ -1,3 +1,5 @@
+import * as ML from 'expo-media-library/legacy';
+import { IS_IOS } from '../platform';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import React, { useEffect, useRef } from 'react';
@@ -34,6 +36,7 @@ export function useSharedVideo(item: Item | null | undefined, muted: boolean, ac
   });
   const loaded = useRef<string | null>(null);
   const uri = item?.isVideo || item?.isAudio ? item.uri : null;
+  const id = item?.id;
 
   useEffect(() => {
     let cancelled = false;
@@ -48,8 +51,13 @@ export function useSharedVideo(item: Item | null | undefined, muted: boolean, ac
         return;
       }
       loaded.current = uri;
-      player
-        .replaceAsync({ uri })
+      // iOS lists Photos items as ph:// addresses. The player needs a file path.
+      const source =
+        IS_IOS && uri.startsWith('ph://') && id
+          ? ML.getAssetInfoAsync(id).then((info) => ({ uri: info.localUri ?? info.uri }))
+          : Promise.resolve({ uri });
+      source
+        .then((src) => player.replaceAsync(src))
         .then(() => {
           if (!cancelled) player.play();
         })
@@ -60,7 +68,7 @@ export function useSharedVideo(item: Item | null | undefined, muted: boolean, ac
     return () => {
       cancelled = true;
     };
-  }, [uri, active, muted, player]);
+  }, [uri, id, active, muted, player]);
 
   // Unload when nothing is a video, so the decoder lets go of big files.
   useEffect(() => {

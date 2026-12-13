@@ -199,7 +199,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
         {
           label: `Rename ${word}`,
           icon: 'create-outline',
-          note: files ? 'Renames the folder on your phone.' : 'Moves the files into a folder with the new name. Android asks once.',
+          note: files ? 'Renames the folder on your phone.' : 'Moves the files into a folder with the new name. Your phone asks once.',
           onPress: () =>
             setPrompt({
               title: `Rename ${word}`,
@@ -249,7 +249,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
           label: files ? 'Delete folder and its files' : 'Delete album and its photos',
           icon: 'trash-outline',
           color: colors.del,
-          note: 'Deletes every photo and video inside. Android asks to confirm.',
+          note: 'Deletes every photo and video inside. Your phone asks to confirm.',
           onPress: async () => {
             setBusy(true);
             try {
@@ -520,7 +520,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
                   <Ionicons name="images-outline" size={18} color={colors.accent} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.autoTitle} numberOfLines={1}>Gallery album "{albumName}"</Text>
-                    <Text style={styles.autoSub}>Auto-add new photos here to the album. Android asks each time.</Text>
+                    <Text style={styles.autoSub}>Auto-add new photos here to the album. Your phone asks each time.</Text>
                   </View>
                   <Switch
                     value={!!store.autoAlbum[tab]}

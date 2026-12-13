@@ -1,3 +1,4 @@
+import { IOS_OFF, IS_IOS } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
@@ -148,7 +149,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
           </View>
         </View>
 
-        {SECTIONS.map((sec) => (
+        {SECTIONS.map((sec) => (IS_IOS ? { ...sec, rows: sec.rows.filter((r) => !(r.key in IOS_OFF)) } : sec)).filter((sec) => sec.rows.length > 0).map((sec) => (
           <View key={sec.title}>
             <Text style={styles.section}>{sec.title.toUpperCase()}</Text>
             <View style={styles.card}>
@@ -201,12 +202,16 @@ export function Settings({ onBack }: { onBack: () => void }) {
               />
             </Pressable>
             <View style={styles.sep} />
+            {!IS_IOS && (
+              <>
             <Pressable onPress={merge} disabled={busy}>
-              <Row icon="git-merge" label="Merge duplicate albums" note="Albums with the same name become one. Android asks once per album.">
+              <Row icon="git-merge" label="Merge duplicate albums" note="Albums with the same name become one. Your phone asks once per album.">
                 {busy && <ActivityIndicator color={colors.accent} />}
               </Row>
             </Pressable>
             <View style={styles.sep} />
+              </>
+            )}
             <Pressable
               onPress={() => {
                 tap();

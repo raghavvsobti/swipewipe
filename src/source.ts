@@ -5,6 +5,7 @@
  */
 import type { Ionicons } from '@expo/vector-icons';
 import * as IntentLauncher from 'expo-intent-launcher';
+import { IS_IOS } from './platform';
 import SwipeWipeMedia, { type NativeApp, type NativeAudio, type NativeFile } from '../modules/swipewipe-media';
 import {
   deleteItems as deletePhotos,
@@ -170,7 +171,8 @@ export function filtersFor(mode: Mode): FilterDef[] {
   }
   return [
     { f: { kind: 'recent' }, label: 'Recent', icon: 'time-outline' },
-    { f: { kind: 'largest' }, label: 'Largest', icon: 'resize-outline' },
+    // Size needs file access that iOS keeps from apps.
+    ...(IS_IOS ? [] : [{ f: { kind: 'largest' } as Filter, label: 'Largest', icon: 'resize-outline' as const }]),
     { f: { kind: 'oldest' }, label: 'Oldest', icon: 'hourglass-outline' },
     { f: { kind: 'screenshots' }, label: 'Screenshots', icon: 'phone-portrait-outline' },
     { f: { kind: 'videos' }, label: 'Videos', icon: 'videocam-outline' },
@@ -327,6 +329,14 @@ export async function moveToLabelFolders(mode: Mode, jobs: { item: Item; label: 
     return out;
   }
   const clean = (l: string) => l.replace(/[\\/:*?"<>|]/g, ' ').trim();
+  if (IS_IOS) {
+    // iPhone: a label becomes a Photos album that points at the same photo.
+    const byLabel = new Map<string, Item[]>();
+    for (const j of jobs) byLabel.set(clean(j.label), [...(byLabel.get(clean(j.label)) ?? []), j.item]);
+    const out: Moved = {};
+    for (const [label, items] of byLabel) Object.assign(out, await moveTo(mode, items, label));
+    return out;
+  }
   const folders = jobs.map((j) => (mode === 'audio' ? `Music/${clean(j.label)}` : `DCIM/${clean(j.label)}`));
   await native().moveGroups(jobs.map((j) => j.item.id), folders);
   return refreshPaths(jobs.map((j) => j.item));

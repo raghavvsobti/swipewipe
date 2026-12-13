@@ -5,6 +5,8 @@ import * as FSLegacy from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Share } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
+import { Linking } from 'react-native';
+import { IS_IOS } from './platform';
 import SwipeWipeMedia from '../modules/swipewipe-media';
 import { monthKey } from './theme';
 
@@ -286,6 +288,7 @@ const folderName = (t: string) => t.replace(/[\\/:*?"<>|]/g, ' ').trim().replace
 
 /** Items in albums named like `name` that do not sit in DCIM/<name> yet. */
 async function sameNameStragglers(name: string): Promise<Item[]> {
+  if (IS_IOS) return [];
   let albums: ML.Album[] = [];
   try {
     albums = await ML.getAlbumsAsync();
@@ -303,6 +306,7 @@ async function sameNameStragglers(name: string): Promise<Item[]> {
 
 /** Merges every set of same-name albums into one DCIM/<name> album. Returns groups merged. */
 export async function mergeDuplicateAlbums(onGroup?: (name: string) => void): Promise<{ groups: number; moved: Moved }> {
+  if (IS_IOS) return { groups: 0, moved: {} };
   if (!SwipeWipeMedia) throw new Error('Needs Android 11 or newer');
   const albums = await ML.getAlbumsAsync();
   const byName = new Map<string, ML.Album[]>();
@@ -343,7 +347,8 @@ export async function moveToAlbum(items: Item[], albumName: string, albumId?: st
     return refresh(all);
   }
   try {
-    out = await moveModern(items, albumName, albumId);
+    // iOS albums hold references to the same photo, so no move and no duplicate. Its API is the legacy one.
+    out = IS_IOS ? await moveLegacy(items, albumName) : await moveModern(items, albumName, albumId);
   } catch (e) {
     if (isUserCancel(e)) throw e;
     try {
@@ -380,6 +385,16 @@ export async function getAlbumItems(albumId: string): Promise<Item[]> {
 export async function renameAlbum(albumId: string, newName: string): Promise<Moved> {
   const items = await getAlbumItems(albumId);
   if (!items.length) return {};
+  if (IS_IOS) {
+    // No rename in the Photos API: make the new album, then drop the old one. Photos stay in the library.
+    const [first, ...rest] = items;
+    const made = await ML.createAlbumAsync(newName, first.id, false);
+    if (rest.length) await ML.addAssetsToAlbumAsync(rest.map((i) => i.id), made, false);
+    const old = await ML.getAlbumAsync((await getAlbumTitles(true))[albumId] ?? '');
+    if (old && old.id === albumId) await ML.deleteAlbumsAsync([old], false);
+    albumTitles = null;
+    return refresh(items);
+  }
   if (!SwipeWipeMedia) throw new Error('Renaming needs Android 11 or newer');
   const folder = await albumFolder(albumId);
   const target = folder ? folder.replace(/[^/]+\/$/, `${newName}/`) : newName;
@@ -392,6 +407,13 @@ export async function renameAlbum(albumId: string, newName: string): Promise<Mov
 export async function ungroupAlbum(albumId: string): Promise<Moved> {
   const items = await getAlbumItems(albumId);
   if (!items.length) return {};
+  if (IS_IOS) {
+    // Deleting an album on iOS leaves its photos in the library.
+    const old = (await ML.getAlbumsAsync()).find((a) => a.id === albumId);
+    if (old) await ML.deleteAlbumsAsync([old], false);
+    albumTitles = null;
+    return refresh(items);
+  }
   if (!SwipeWipeMedia) throw new Error('Needs Android 11 or newer');
   await SwipeWipeMedia.moveToFolder(items.map((i) => i.id), 'DCIM/Camera/');
   albumTitles = null;
@@ -423,7 +445,13 @@ export async function shareItem(item: Item): Promise<void> {
     await Share.share({ message: `${item.filename}: https://play.google.com/store/apps/details?id=${item.id}` });
     return;
   }
-  const uri = item.uri.startsWith('file://') ? item.uri : `file://${item.uri}`;
+  let src = item.uri;
+  if (IS_IOS && src.startsWith('ph://')) {
+    // Photos library items have no file path until iOS hands one over.
+    const info = await ML.getAssetInfoAsync(item.id);
+    src = info.localUri ?? info.uri;
+  }
+  const uri = src.startsWith('file://') ? src : `file://${src}`;
   const opts = { mimeType: mimeFor(item), dialogTitle: 'Share with' };
   try {
     await Sharing.shareAsync(uri, opts);
@@ -437,6 +465,10 @@ export async function shareItem(item: Item): Promise<void> {
 
 /** Opens the item in the phone's gallery or video player. */
 export async function openInGallery(item: Item): Promise<void> {
+  if (IS_IOS) {
+    await Linking.openURL('photos-redirect://');
+    return;
+  }
   const contentUri = await ML.getAssetContentUriAsync(item.id);
   await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
     data: contentUri,
