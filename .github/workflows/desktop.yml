@@ -1,8 +1,10 @@
 name: Build Mac and Windows apps
 
-# Manual: Actions tab, "Build Mac and Windows apps", Run workflow.
+# Runs when a desktop-v* tag is pushed, or by hand from the Actions tab.
 # The apps land on a GitHub Release named desktop-v<version>.
 on:
+  push:
+    tags: ['desktop-v*']
   workflow_dispatch:
 
 permissions:
@@ -74,5 +76,5 @@ jobs:
         run: |
           V=$(node -p "require('./desktop/package.json').version")
           ls -la out
-          gh release delete "desktop-v$V" --yes --cleanup-tag 2>/dev/null || true
+          gh release delete "desktop-v$V" --yes 2>/dev/null || true
           gh release create "desktop-v$V" out/* --title "SwipeWipe desktop $V" --notes "Mac (.dmg) and Windows (.exe) builds from ${GITHUB_SHA}." --target "$GITHUB_SHA"
