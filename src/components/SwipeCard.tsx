@@ -1,4 +1,5 @@
-import { IS_DESKTOP } from '../platform';
+import { IS_DESKTOP, shortPath } from '../platform';
+import { pathOf } from '../source';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useImperativeHandle, useMemo } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -204,9 +205,14 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPres
           </View>
         )}
 
-        {(albumName || fav || !!cats?.length) && (
+        {(albumName || fav || !!cats?.length || IS_DESKTOP) && (
           <View style={styles.tags} pointerEvents="none">
-            {albumName && (
+            {IS_DESKTOP ? (
+              <View style={[styles.tag, { maxWidth: '100%' }]}>
+                <Ionicons name="folder" size={12} color={colors.keep} />
+                <Text style={styles.tagText} numberOfLines={1} ellipsizeMode="head">{shortPath(pathOf(item))}</Text>
+              </View>
+            ) : albumName && (
               <View style={styles.tag}>
                 <Ionicons name="folder" size={12} color={colors.keep} />
                 <Text style={styles.tagText} numberOfLines={1}>{albumName}</Text>

@@ -1,4 +1,5 @@
-import { IS_DESKTOP } from '../platform';
+import { pathOf } from '../source';
+import { IS_DESKTOP, shortPath } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -194,6 +195,11 @@ export function Viewer({ items, index, onClose, actions, onUninstall }: Props) {
               <Text style={styles.meta} numberOfLines={1}>
                 {cur + 1} of {items.length} · {formatBytes(item.size)}{item.width > 0 ? ` · ${item.width}×${item.height}` : ''}
               </Text>
+              {IS_DESKTOP && (
+                <Text style={styles.meta} numberOfLines={1} ellipsizeMode="head" selectable>
+                  {shortPath(pathOf(item))}
+                </Text>
+              )}
             </View>
             {(item.isVideo || item.isAudio) && (
               <Pressable onPress={() => setMuted((m) => !m)} hitSlop={12} style={styles.icon}>

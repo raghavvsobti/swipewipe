@@ -31,3 +31,9 @@ export const IOS_OFF = { filesMode: false, audioMode: false, appsMode: false } a
 
 /** Same look everywhere: iOS has no font called "monospace". */
 export const MONO = IS_IOS ? 'Menlo' : Platform.OS === 'web' ? 'ui-monospace, Menlo, Consolas, monospace' : 'monospace';
+
+/** Desktop: a file's full path with the home folder shown as ~. */
+export function shortPath(p: string): string {
+  const home = (globalThis as { swipewipe?: { home?: string } }).swipewipe?.home;
+  return home && p.startsWith(home) ? `~${p.slice(home.length)}` : p;
+}

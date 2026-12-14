@@ -1,3 +1,4 @@
+import { IgnoreFolders } from '../components/IgnoreFolders';
 import { DESKTOP_OFF, IOS_OFF, IS_DESKTOP, IS_IOS } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
@@ -170,6 +171,15 @@ export function Settings({ onBack }: { onBack: () => void }) {
           </View>
         ))}
 
+        {IS_DESKTOP && (
+          <View>
+            <Text style={styles.section}>IGNORED FOLDERS</Text>
+            <View style={styles.card}>
+              <IgnoreFolders />
+            </View>
+          </View>
+        )}
+
         <View>
           <Text style={styles.section}>TOOLS</Text>
           <View style={styles.card}>
@@ -177,10 +187,14 @@ export function Settings({ onBack }: { onBack: () => void }) {
               <Row icon="play" label="Replay tutorial" note="Watch the walkthrough again" />
             </Pressable>
             <View style={styles.sep} />
+{!IS_IOS && !IS_DESKTOP && (
+              <>
             <Pressable onPress={() => { tap(); openUsageAccess().catch(() => {}); }}>
               <Row icon="analytics" label="Usage access for apps" note="Lets Apps mode sort by least used. Turn on SwipeWipe in the list." />
             </Pressable>
             <View style={styles.sep} />
+              </>
+            )}
             <Pressable
               disabled={busy || !config.labelsAsFolders}
               onPress={async () => {

@@ -123,6 +123,9 @@ type SwipeWipeMediaModule = {
   findSimilar(max: number): Promise<NativeFile[][]>;
   /** Desktop only. */
   openPath?(path: string): Promise<void>;
+  getIgnore?(): Promise<string[]>;
+  setIgnore?(list: string[]): Promise<string[]>;
+  pickFolder?(): Promise<string | null>;
   showInFolder?(path: string): Promise<void>;
   storeRead?(key: string): Promise<string | null>;
   storeWrite?(key: string, text: string): Promise<void>;

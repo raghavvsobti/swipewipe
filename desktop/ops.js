@@ -5,7 +5,7 @@ const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { shell, nativeImage } = require('electron');
+const { shell, nativeImage, dialog, BrowserWindow } = require('electron');
 
 const HOME = os.homedir();
 const P = (...a) => path.join(HOME, ...a);
@@ -57,6 +57,26 @@ function resolveTarget(folder) {
 const SKIP = new Set(['node_modules', 'Library', 'AppData', '$RECYCLE.BIN', 'System Volume Information', 'Applications']);
 const skipDir = (name) => name.startsWith('.') || SKIP.has(name) || /\.(photoslibrary|app|bundle|framework|lrlibrary)$/i.test(name);
 
+// Your ignore list. A plain name skips every folder with that name. A path skips that folder.
+// ".git" means: skip any code project (a folder that holds a .git folder).
+const DEFAULT_IGNORE = ['.git', 'GitHub', 'node_modules', 'venv', 'Pods', 'build', 'dist'];
+let ignore = DEFAULT_IGNORE.slice();
+let ignoreNames = new Set();
+let ignorePaths = [];
+function applyIgnore(list) {
+  ignore = list;
+  ignoreNames = new Set(list.filter((x) => !/[\\/]/.test(x) && !x.startsWith('~')).map((x) => x.toLowerCase()));
+  ignorePaths = list
+    .filter((x) => /[\\/]/.test(x) || x.startsWith('~'))
+    .map((x) => slash(path.normalize(x.startsWith('~') ? path.join(HOME, x.slice(1)) : x)).replace(/\/+$/, '').toLowerCase());
+}
+applyIgnore(ignore);
+function ignored(full, name) {
+  if (ignoreNames.has(name.toLowerCase())) return true;
+  const p = slash(full).toLowerCase();
+  return ignorePaths.some((x) => p === x || p.startsWith(x + '/'));
+}
+
 // Scans are cached per category and dropped after any change.
 const cache = {};
 async function walk(dir, exts, out, depth, seen) {
@@ -67,10 +87,12 @@ async function walk(dir, exts, out, depth, seen) {
   } catch {
     return;
   }
+  // A code project: skip it whole when ".git" is on the ignore list.
+  if (depth > 0 && ignoreNames.has('.git') && ents.some((e) => e.name === '.git')) return;
   for (const e of ents) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) {
-      if (!skipDir(e.name)) await walk(full, exts, out, depth + 1, seen);
+      if (!skipDir(e.name) && !ignored(full, e.name)) await walk(full, exts, out, depth + 1, seen);
     } else if (e.isFile() && !e.name.startsWith('.')) {
       const ext = extOf(e.name);
       if (!exts.has(ext) || seen.has(full)) continue;
@@ -296,7 +318,11 @@ async function dirSize(dir, depth = 0) {
   return { total, files };
 }
 
-function makeOps(send) {
+function makeOps(send, store) {
+  try {
+    const saved = store && store.read('ignore');
+    if (saved) applyIgnore(JSON.parse(saved));
+  } catch {}
   const progress = (done, total) => send('onScanProgress', { done, total });
   return {
     async queryFiles(kinds, sort, offset, limit, from, to, folder) {
@@ -523,6 +549,18 @@ function makeOps(send) {
       const win = { storage: 'ms-settings:storagesense', battery: 'ms-settings:batterysaver', settings: 'ms-settings:' };
       const url = (process.platform === 'darwin' ? mac : win)[which] || '';
       if (url) await shell.openExternal(url);
+    },
+    home: async () => slash(HOME),
+    getIgnore: async () => ignore,
+    async setIgnore(list) {
+      applyIgnore(list.map((x) => String(x).trim()).filter(Boolean));
+      if (store) store.write('ignore', JSON.stringify(ignore));
+      dirty();
+      return ignore;
+    },
+    async pickFolder() {
+      const r = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), { properties: ['openDirectory'], defaultPath: HOME });
+      return r.canceled || !r.filePaths[0] ? null : slash(r.filePaths[0]);
     },
     hasAllFilesAccess: async () => true,
     requestAllFilesAccess: async () => true,

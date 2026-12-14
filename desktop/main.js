@@ -30,10 +30,11 @@ function serve() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 460,
-    height: 900,
-    minWidth: 380,
+    width: 1280,
+    height: 860,
+    minWidth: 420,
     minHeight: 640,
+    show: false,
     backgroundColor: '#07070D',
     title: 'SwipeWipe',
     autoHideMenuBar: true,
@@ -45,6 +46,9 @@ function createWindow() {
       plugins: true,
     },
   });
+  // Opens filling the screen. The window's green button or F11 goes true full screen.
+  win.maximize();
+  win.once('ready-to-show', () => win.show());
   win.loadURL('app://local/index.html');
   // Thin scrollbars that stay out of the way, like on the phone.
   win.webContents.on('did-finish-load', () => {
@@ -81,10 +85,13 @@ function planReminders(list) {
 
 app.whenReady().then(() => {
   serve();
-  const ops = makeOps((ch, data) => win && win.webContents.send(`sw:${ch}`, data));
+  const ops = makeOps((ch, data) => win && win.webContents.send(`sw:${ch}`, data), store);
   ops.storeRead = (key) => store.read(key);
   ops.storeWrite = (key, text) => store.write(key, text);
   ops.planReminders = (list) => planReminders(list);
+  ipcMain.on('sw-home', (e) => {
+    e.returnValue = require('os').homedir().replace(/\\/g, '/');
+  });
   ipcMain.handle('sw', async (_e, name, args) => {
     const fn = ops[name];
     if (typeof fn !== 'function') throw new Error(`Not on this computer: ${name}`);

@@ -252,7 +252,8 @@ function FilesAccess({ onBack }: { onBack: () => void }) {
 
 const styles = StyleSheet.create({
   // Desktop: wide windows keep the phone-width column in the middle.
-  desk: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  // Desktop fills the window; content stretches with it.
+  desk: { flex: 1, width: '100%' },
   access: { flex: 1, paddingHorizontal: 24 },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   backText: { color: colors.text, fontWeight: '700' },

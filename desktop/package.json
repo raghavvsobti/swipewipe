@@ -1,7 +1,7 @@
 {
   "name": "swipewipe-desktop",
   "productName": "SwipeWipe",
-  "version": "1.18.2",
+  "version": "1.19.0",
   "description": "Swipe to clean your photos, files and music",
   "main": "main.js",
   "author": "SwipeWipe",
