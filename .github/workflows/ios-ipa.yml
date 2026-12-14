@@ -1,0 +1,68 @@
+name: Build iOS IPA (unsigned)
+
+# Runs when the ios-release branch moves, or by hand. Signing happens on install
+# (Sideloadly, AltStore or Xcode) with your own Apple ID.
+on:
+  push:
+    branches: [ios-release]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JS deps
+        run: npm ci
+
+      - name: Generate the Xcode project
+        run: npx expo prebuild --platform ios --no-install
+        env:
+          CI: 1
+
+      - name: Install pods
+        working-directory: ios
+        run: pod install
+
+      - name: Build (Release, unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          WS=$(ls -d *.xcworkspace | head -1)
+          SCHEME=${WS%.xcworkspace}
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -40
+
+      - name: Package IPA
+        run: |
+          APP=$(ls -d ios/build/Build/Products/Release-iphoneos/*.app | head -1)
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          V=$(node -p "require('./app.json').expo.version")
+          (cd out && zip -qry "SwipeWipe-v$V.ipa" Payload)
+          ls -la out
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(node -p "require('./app.json').expo.version")
+          gh release delete "ios-v$V" --yes 2>/dev/null || true
+          gh release create "ios-v$V" out/*.ipa --title "SwipeWipe iOS $V (unsigned)" --notes "Unsigned IPA from ${GITHUB_SHA}. Sign on install with Sideloadly, AltStore or Xcode." --target "$GITHUB_SHA"
