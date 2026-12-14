@@ -52,6 +52,7 @@ jobs:
         env:
           # No paid signing yet: the Mac build is ad-hoc signed, Windows is unsigned.
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          # identity "-" in package.json still ad-hoc signs the Mac app so it opens with "Open anyway".
 
       - uses: actions/upload-artifact@v4
         with:

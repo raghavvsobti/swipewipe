@@ -1,7 +1,7 @@
 {
   "name": "swipewipe-desktop",
   "productName": "SwipeWipe",
-  "version": "1.18.1",
+  "version": "1.18.2",
   "description": "Swipe to clean your photos, files and music",
   "main": "main.js",
   "author": "SwipeWipe",
@@ -51,7 +51,9 @@
         "NSDesktopFolderUsageDescription": "SwipeWipe cleans photos and files on your Desktop.",
         "NSDocumentsFolderUsageDescription": "SwipeWipe cleans files in Documents.",
         "NSDownloadsFolderUsageDescription": "SwipeWipe cleans files in Downloads."
-      }
+      },
+      "identity": "-",
+      "hardenedRuntime": false
     },
     "win": {
       "target": [
