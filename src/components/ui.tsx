@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from '../haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
+import { useLayout } from '../layout';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { colors } from '../theme';
 
@@ -23,6 +24,7 @@ export function GradientButton({
   style?: StyleProp<ViewStyle>;
   disabled?: boolean;
 }) {
+  const { wide } = useLayout();
   return (
     <Pressable
       disabled={disabled}
@@ -30,7 +32,7 @@ export function GradientButton({
         tap();
         onPress();
       }}
-      style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.97 : 1 }], opacity: disabled ? 0.4 : 1 }, style]}
+      style={({ pressed }) => [{ borderRadius: 20, transform: [{ scale: pressed ? 0.97 : 1 }], opacity: disabled ? 0.4 : 1 }, wide && styles.gbtnWide, style, wide && StyleSheet.flatten(style)?.alignSelf === 'stretch' && styles.gbtnMid]}
     >
       <LinearGradient colors={colorsList} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.gbtn}>
         {icon && <Ionicons name={icon} size={20} color="#fff" style={{ marginRight: 8 }} />}
@@ -123,13 +125,16 @@ export function Chip({
 
 const styles = StyleSheet.create({
   gbtn: {
-    height: 58,
+    height: 56,
     borderRadius: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
+  // Large screens: a button is as wide as a button, not as wide as the window.
+  gbtnWide: { width: '100%', maxWidth: 420, alignSelf: 'center' },
+  gbtnMid: { alignSelf: 'center' },
   gbtnText: { color: '#fff', fontSize: 17, fontWeight: '800', letterSpacing: 0.3 },
   round: {
     alignItems: 'center',

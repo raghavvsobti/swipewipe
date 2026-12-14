@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from '../haptics';
 import { Image } from 'expo-image';
 import React, { useMemo, useState } from 'react';
+import { dialogBox, dialogWrap, useLayout } from '../layout';
 import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FileThumb } from '../components/FileView';
@@ -21,6 +22,7 @@ type Group = { items: Item[] };
 /** Finds exact copies (same bytes), keeps one per group, sends the rest to the trash. */
 export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTrash: () => void }) {
   const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
   const mode = useMode();
   const store = useStore();
   const [groups, setGroups] = useState<Group[] | null>(null);
@@ -89,11 +91,13 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.header}>
+    <View style={[styles.root, { paddingTop: insets.top + (wide ? 18 : 8) }]}>
+      <View style={[styles.header, wide && { paddingHorizontal: 28 }]}>
+        {!wide && (
         <Pressable onPress={() => { tap(); onBack(); }} hitSlop={12} style={styles.back}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
         </Pressable>
+        )}
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{similar ? 'Look-alikes' : 'Duplicates'}</Text>
           <Text style={styles.sub}>
@@ -103,7 +107,7 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
       </View>
 
       {groups === null ? (
-        <View style={styles.center}>
+        <View style={[styles.center, wide && styles.centerWide]}>
           {scanning ? (
             <>
               <ActivityIndicator color={colors.accent} size="large" />
@@ -153,11 +157,11 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
         </View>
       ) : (
         <>
-          <Text style={styles.summary}>
+          <Text style={[styles.summary, wide && { paddingHorizontal: 28 }]}>
             {live.length} groups · {extras.length} {similar ? 'extra shots' : 'extra copies'}{wasted > 0 ? ` · ${formatBytes(wasted)} to free` : ''}
           </Text>
-          <View style={styles.selRow}>
-            <Text style={styles.tip}>{IS_DESKTOP ? 'Click to mark or unmark. Hold to preview.' : 'Tap to mark or unmark. Long-press to preview.'}</Text>
+          <View style={[styles.selRow, wide && { paddingRight: 28 }]}>
+            <Text style={[styles.tip, wide && { paddingHorizontal: 28 }]}>{IS_DESKTOP ? 'Click to mark or unmark. Hold to preview.' : 'Tap to mark or unmark. Long-press to preview.'}</Text>
             <Pressable
               onPress={() => {
                 tap();
@@ -172,7 +176,7 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
           <FlatList
             data={live}
             keyExtractor={(g) => g.items.at(0)?.id ?? ''}
-            contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 120 }}
+            contentContainerStyle={{ padding: wide ? 28 : 16, paddingTop: 16, gap: 12, paddingBottom: insets.bottom + 120 }}
             extraData={marked}
             renderItem={({ item: g }) => (
               <View style={styles.group}>
@@ -189,9 +193,9 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
                         key={it.id}
                         onPress={() => toggle(g, it.id)}
                         onLongPress={() => setView({ items: g.items, index: i })}
-                        style={[styles.copy, keep ? styles.keep : styles.drop]}
+                        style={[styles.copy, wide && { width: 168 }, keep ? styles.keep : styles.drop]}
                       >
-                        <View style={styles.copyImg}>
+                        <View style={[styles.copyImg, wide && { height: 150 }]}>
                           {mode === 'audio' ? (
                             <AudioThumb item={it} />
                           ) : mode === 'files' ? (
@@ -214,7 +218,7 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
               </View>
             )}
           />
-          <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+          <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }, wide && { backgroundColor: 'transparent', paddingBottom: 24 }]}>
             <GradientButton
               label={extras.length ? `Review ${extras.length} marked · ${formatBytes(wasted)}` : 'Nothing marked'}
               icon="checkmark-done"
@@ -226,10 +230,10 @@ export function Duplicates({ onBack, openTrash }: { onBack: () => void; openTras
         </>
       )}
 
-      <Modal visible={confirm} transparent animationType="fade" onRequestClose={() => setConfirm(false)} statusBarTranslucent>
+      <Modal visible={confirm} transparent animationType="fade" onRequestClose={() => setConfirm(false)} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
         <Pressable style={styles.scrim} onPress={() => setConfirm(false)} />
-        <View style={styles.sheetWrap} pointerEvents="box-none">
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={[styles.sheetWrap, wide && dialogWrap]} pointerEvents="box-none">
+          <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }, wide && dialogBox]}>
             <Text style={styles.sheetTitle}>Send {extras.length} {similar ? 'photos' : 'copies'} to trash?</Text>
             <Text style={styles.sheetSub}>
               Frees {formatBytes(wasted)}. Each group keeps at least one. You can still restore them from the trash.
@@ -276,8 +280,10 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12, paddingBottom: 8 },
   back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   title: { color: colors.text, fontSize: 28, fontWeight: '900' },
-  sub: { color: colors.muted, fontSize: 13, fontWeight: '600', marginTop: 4, textAlign: 'center' },
+  sub: { color: colors.muted, fontSize: 13, fontWeight: '600', marginTop: 4 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 },
+  // Large screens: the scan card stays a readable column in the middle.
+  centerWide: { width: '100%', maxWidth: 480, alignSelf: 'center' },
   big: { color: colors.text, fontSize: 24, fontWeight: '900', marginTop: 14 },
   explain: { color: colors.muted, fontSize: 15, textAlign: 'center', lineHeight: 22, marginTop: 8 },
   error: { color: colors.gold, marginTop: 12, textAlign: 'center' },

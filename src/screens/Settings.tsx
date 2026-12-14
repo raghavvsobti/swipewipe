@@ -2,6 +2,7 @@ import { IgnoreFolders } from '../components/IgnoreFolders';
 import { DESKTOP_OFF, IOS_OFF, IS_DESKTOP, IS_IOS } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
+import { Columns, useLayout } from '../layout';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tap } from '../components/ui';
@@ -55,6 +56,7 @@ const GOALS = [5, 10, 20, 30, 50, 100];
 
 export function Settings({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
+  const { wide, content } = useLayout();
   const { config, set, reset, replayTutorial } = useConfig();
   const store = useStore();
   const [busy, setBusy] = useState(false);
@@ -99,19 +101,22 @@ export function Settings({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.header}>
+    <View style={[styles.root, { paddingTop: insets.top + (wide ? 18 : 8) }]}>
+      <View style={[styles.header, wide && { paddingHorizontal: 28 }]}>
+        {!wide && (
         <Pressable onPress={() => { tap(); onBack(); }} hitSlop={12} style={styles.back}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
         </Pressable>
+        )}
         <Text style={styles.title}>Settings</Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 40 }}>
+      <ScrollView contentContainerStyle={[{ padding: 16, gap: 18, paddingBottom: insets.bottom + 40 }, wide && styles.page]}>
         {!!msg && <Text style={styles.msg}>{msg}</Text>}
+        <Columns n={wide && content >= 880 ? 2 : 1} gap={20}>
 
         <View>
-          <Text style={styles.section}>DAILY REMINDER</Text>
+          <Text style={[styles.section, wide && styles.sectionWide]}>{wide ? 'Daily reminder' : 'DAILY REMINDER'}</Text>
           <View style={styles.card}>
             <Row icon="notifications" label="Remind me every day" note="A nudge to keep your streak. Skips days you already met the goal.">
               <Switch value={config.reminders} onValueChange={toggleReminders} trackColor={{ true: colors.accent, false: colors.surface2 }} thumbColor="#fff" />
@@ -133,7 +138,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
         </View>
 
         <View>
-          <Text style={styles.section}>DAILY GOAL</Text>
+          <Text style={[styles.section, wide && styles.sectionWide]}>{wide ? 'Daily goal' : 'DAILY GOAL'}</Text>
           <View style={styles.card}>
             <Text style={styles.note}>Swipes a day to keep your streak</Text>
             <View style={styles.goalRow}>
@@ -152,7 +157,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
 
         {SECTIONS.map((sec) => (IS_IOS || IS_DESKTOP ? { ...sec, rows: sec.rows.filter((r) => !(r.key in (IS_IOS ? IOS_OFF : DESKTOP_OFF))) } : sec)).filter((sec) => sec.rows.length > 0).map((sec) => (
           <View key={sec.title}>
-            <Text style={styles.section}>{sec.title.toUpperCase()}</Text>
+            <Text style={[styles.section, wide && styles.sectionWide]}>{wide ? sec.title : sec.title.toUpperCase()}</Text>
             <View style={styles.card}>
               {sec.rows.map((r, i) => (
                 <View key={r.key}>
@@ -173,7 +178,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
 
         {IS_DESKTOP && (
           <View>
-            <Text style={styles.section}>IGNORED FOLDERS</Text>
+            <Text style={[styles.section, wide && styles.sectionWide]}>{wide ? 'Ignored folders' : 'IGNORED FOLDERS'}</Text>
             <View style={styles.card}>
               <IgnoreFolders />
             </View>
@@ -181,7 +186,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
         )}
 
         <View>
-          <Text style={styles.section}>TOOLS</Text>
+          <Text style={[styles.section, wide && styles.sectionWide]}>{wide ? 'Tools' : 'TOOLS'}</Text>
           <View style={styles.card}>
             <Pressable onPress={() => { tap(); replayTutorial(); }}>
               <Row icon="play" label="Replay tutorial" note="Watch the walkthrough again" />
@@ -252,7 +257,8 @@ export function Settings({ onBack }: { onBack: () => void }) {
           </View>
         </View>
 
-        <Text style={styles.version}>SwipeWipe 1.10 · everything stays on your phone</Text>
+        </Columns>
+        <Text style={styles.version}>SwipeWipe {VERSION} · everything stays on your {IS_DESKTOP ? 'computer' : IS_IOS ? 'device' : 'phone'}</Text>
       </ScrollView>
     </View>
   );
@@ -273,13 +279,17 @@ function Row({ icon, label, note, children }: { icon: keyof typeof Ionicons.glyp
   );
 }
 
+const VERSION: string = require('../../app.json').expo.version;
+
 const styles = StyleSheet.create({
+  page: { padding: 28, paddingTop: 20, width: '100%', maxWidth: 1180 },
   root: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
   back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   title: { color: colors.text, fontSize: 28, fontWeight: '900' },
   msg: { color: colors.gold, textAlign: 'center', fontWeight: '700' },
   section: { color: colors.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1.2, marginBottom: 8, marginLeft: 4 },
+  sectionWide: { fontSize: 13, letterSpacing: 0, fontWeight: '700' },
   card: { backgroundColor: colors.surface, borderRadius: 20, padding: 14, borderWidth: 1, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   iconBox: { width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(123,97,255,0.15)', alignItems: 'center', justifyContent: 'center' },

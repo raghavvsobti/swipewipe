@@ -13,6 +13,8 @@ import { ActivityProvider, useActivity } from './src/activity';
 import { CelebrationHost } from './src/components/Streak';
 import { Tutorial } from './src/components/Tutorial';
 import { ConfigProvider, useConfig } from './src/config';
+import { Sidebar } from './src/components/Sidebar';
+import { useLayout } from './src/layout';
 import { planReminders } from './src/reminders';
 import { Phone } from './src/screens/Phone';
 import { Progress } from './src/screens/Progress';
@@ -81,6 +83,7 @@ export default function App() {
 
 function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   const { config } = useConfig();
+  const { wide, rail } = useLayout();
   // Files mode switched off in Settings: fall back to photos.
   useEffect(() => {
     if ((!config.filesMode && mode === 'files') || (!config.appsMode && mode === 'apps') || (!config.audioMode && mode === 'audio') || (!config.phoneMode && mode === 'phone')) setMode('photos');
@@ -159,7 +162,9 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
   }
 
   return (
-    <View style={IS_DESKTOP ? styles.desk : { flex: 1 }}>
+    <View style={wide ? styles.shell : styles.desk}>
+      {wide && <Sidebar rail={rail} screen={screen} go={setScreen} setMode={setMode} />}
+      <View style={styles.main}>
       {screen === 'home' && mode === 'phone' && (
         <Phone setMode={setMode} openSettings={() => setScreen('settings')} openProgress={() => setScreen('progress')} />
       )}
@@ -198,6 +203,7 @@ function Root({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
           }}
         />
       )}
+      </View>
     </View>
   );
 }
@@ -251,9 +257,10 @@ function FilesAccess({ onBack }: { onBack: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  // Desktop: wide windows keep the phone-width column in the middle.
-  // Desktop fills the window; content stretches with it.
   desk: { flex: 1, width: '100%' },
+  // Large screens: sidebar on the left, the screen beside it.
+  shell: { flex: 1, width: '100%', flexDirection: 'row' },
+  main: { flex: 1, minWidth: 0 },
   access: { flex: 1, paddingHorizontal: 24 },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   backText: { color: colors.text, fontWeight: '700' },

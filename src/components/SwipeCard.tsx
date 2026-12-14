@@ -42,8 +42,9 @@ type Props = {
 
 export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPress, ref, player, albumName, cats, fav, allowUp = true }: Props) {
   const { width, height } = useWindowDimensions();
-  const threshold = width * 0.28;
-  const upThreshold = height * 0.16;
+  // Big screens: a card should not need a drag across half a monitor.
+  const threshold = Math.min(width * 0.28, 170);
+  const upThreshold = Math.min(height * 0.16, 150);
   const tx = useSharedValue(enterFrom === 'left' ? -width * 1.4 : enterFrom === 'right' ? width * 1.4 : 0);
   const ty = useSharedValue(enterFrom === 'up' ? -height : 0);
   const d = useSharedValue(depth);

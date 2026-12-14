@@ -2,6 +2,7 @@ import { IS_DESKTOP } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLayout } from '../layout';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { SlideInLeft, SlideInRight } from 'react-native-reanimated';
@@ -34,6 +35,8 @@ type Section = 'lists' | 'albums';
 
 export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?: (list: string) => void }) {
   const insets = useSafeAreaInsets();
+  const { wide, content } = useLayout();
+  const albumCols = wide ? Math.max(2, Math.min(4, Math.floor((content - 56) / 340))) : 1;
   const store = useStore();
   const [section, setSection] = useState<Section>('lists');
   const [tab, setTab] = useState<string>(FAV);
@@ -397,7 +400,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+    <View style={[styles.root, { paddingTop: insets.top + (wide ? 18 : 8) }]}>
       {selecting ? (
         <SelectionHeader
           count={selected.size}
@@ -406,10 +409,12 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
           onClear={() => setSelected(new Set())}
         />
       ) : (
-        <View style={styles.header}>
+        <View style={[styles.header, wide && { paddingHorizontal: 28 }]}>
+          {(!wide || (section === 'albums' && !!album)) && (
           <Pressable onPress={backPress} hitSlop={12} style={styles.back}>
             <Ionicons name="chevron-back" size={26} color={colors.text} />
           </Pressable>
+          )}
           <View style={{ flex: 1 }}>
             <Text style={styles.title} numberOfLines={1}>{section === 'albums' && album ? album.title : 'Library'}</Text>
             <Text style={styles.sub}>{IS_DESKTOP ? 'Hold the mouse on a photo to select' : 'Long-press a photo to select'}</Text>
@@ -427,8 +432,9 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
         </View>
       )}
 
+      <View style={wide ? styles.toolsWide : undefined}>
       {!selecting && !(section === 'albums' && album) && (
-        <View style={styles.segment}>
+        <View style={[styles.segment, wide && styles.segmentWide]}>
           {(mode === 'apps' ? (['lists'] as Section[]) : (['lists', 'albums'] as Section[])).map((s) => (
             <Pressable
               key={s}
@@ -445,7 +451,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
       )}
 
       {!selecting && !(section === 'albums' && album) && (
-        <View style={styles.search}>
+        <View style={[styles.search, wide && styles.searchWide]}>
           <Ionicons name="search" size={16} color={colors.muted} />
           <TextInput
             value={q}
@@ -462,8 +468,10 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
         </View>
       )}
 
+      </View>
+
       {section === 'lists' && !selecting && (
-        <ScrollView ref={chipsRef} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.tabs}>
+        <ScrollView ref={chipsRef} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={[styles.tabs, wide && { paddingHorizontal: 28 }]}>
           <View onLayout={(e) => chipX.current.set(FAV, e.nativeEvent.layout.x)}>
             <Chip label={`Favorites ${store.favorites.length}`} icon="star" active={tab === FAV} onPress={() => { setSlide(0); setTab(FAV); }} />
           </View>
@@ -517,11 +525,11 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
             ) : (
               <View>
                 {mode !== 'apps' && (
-                <View style={styles.autoRow}>
+                <View style={[styles.autoRow, wide && { maxWidth: 420 }]}>
                   <Ionicons name="images-outline" size={18} color={colors.accent} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.autoTitle} numberOfLines={1}>{IS_DESKTOP ? 'Folder' : 'Gallery album'} "{albumName}"</Text>
-                    <Text style={styles.autoSub}>Auto-add new photos here to the album. Your phone asks each time.</Text>
+                    <Text style={styles.autoSub}>{IS_DESKTOP ? 'New items in this list also move into the folder.' : 'Auto-add new photos here to the album. Your phone asks each time.'}</Text>
                   </View>
                   <Switch
                     value={!!store.autoAlbum[tab]}
@@ -535,7 +543,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
                 </View>
                 )}
                 {mode !== 'apps' && data.length > 0 && (
-                  <View style={styles.syncBox}>
+                  <View style={[styles.syncBox, wide && { width: 420 }]}>
                     {pendingSync.length > 0 ? (
                       <GradientButton
                         label={syncing ? 'Moving…' : `${IS_DESKTOP ? 'Turn into folder' : 'Turn into gallery album'} (${pendingSync.length})`}
@@ -554,7 +562,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
                 )}
                 {status}
                 {onRethink && data.length > 0 && (
-                  <Pressable onPress={() => { tap(); onRethink(tab); }} style={styles.rethinkBtn}>
+                  <Pressable onPress={() => { tap(); onRethink(tab); }} style={[styles.rethinkBtn, wide && { maxWidth: 420 }]}>
                     <Ionicons name="refresh-circle" size={18} color={colors.gold} />
                     <Text style={styles.rethinkBtnText}>
                       Rethink {tab === FAV ? 'Favorites' : tab} ({data.length})
@@ -585,11 +593,15 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
         ) : (
           <FlatList
             data={shownAlbums ?? []}
+            key={albumCols}
+            numColumns={albumCols}
+            columnWrapperStyle={albumCols > 1 ? { gap: 12 } : undefined}
             keyExtractor={(a) => a.id}
             ListHeaderComponent={status || undefined}
-            contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 24 }}
+            contentContainerStyle={{ padding: wide ? 28 : 16, paddingTop: 16, gap: wide ? 12 : 10, paddingBottom: insets.bottom + 24 }}
             renderItem={({ item: a }) => (
               <AlbumRow
+                cols={albumCols}
                 album={a}
                 onPress={() => {
                   tap();
@@ -656,7 +668,7 @@ export function Library({ onBack, onRethink }: { onBack: () => void; onRethink?:
   );
 }
 
-function AlbumRow({ album, onPress, onMenu }: { album: Album; onPress: () => void; onMenu: () => void }) {
+function AlbumRow({ album, onPress, onMenu, cols = 1 }: { album: Album; onPress: () => void; onMenu: () => void; cols?: number }) {
   const mode = useMode();
   const [cover, setCover] = useState<Item | null>(null);
   useEffect(() => {
@@ -676,7 +688,7 @@ function AlbumRow({ album, onPress, onMenu }: { album: Album; onPress: () => voi
       .catch(() => {});
   }, [album.id, mode]);
   return (
-    <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [styles.albumRow, pressed && { opacity: 0.7 }]}>
+    <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [styles.albumRow, cols > 1 && { flex: 1, maxWidth: `${100 / cols}%` }, pressed && { opacity: 0.7 }]}>
       <View style={styles.cover}>
         {mode === 'files' || mode === 'audio' ? (
           <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
@@ -721,6 +733,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  toolsWide: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 28, marginTop: 10 },
+  segmentWide: { marginHorizontal: 0, marginTop: 0, width: 300 },
+  searchWide: { marginHorizontal: 0, marginTop: 0, width: 320 },
   searchInput: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 0 },
   segment: {
     flexDirection: 'row',

@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from '../haptics';
 import React, { useState } from 'react';
+import { useLayout } from '../layout';
+import { IS_DESKTOP } from '../platform';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Celebration } from '../components/Celebration';
@@ -16,6 +18,7 @@ import { colors, formatBytes, gradients } from '../theme';
 
 export function Trash({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
   const store = useStore();
   const mode = useMode();
   const [busy, setBusy] = useState(false);
@@ -46,7 +49,7 @@ export function Trash({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+    <View style={[styles.root, { paddingTop: insets.top + (wide ? 18 : 8) }]}>
       {selecting ? (
         <SelectionHeader
           count={selected.size}
@@ -55,10 +58,12 @@ export function Trash({ onBack }: { onBack: () => void }) {
           onClear={() => setSelected(new Set())}
         />
       ) : (
-      <View style={styles.header}>
+      <View style={[styles.header, wide && styles.headerWide]}>
+        {!wide && (
         <Pressable onPress={() => { tap(); onBack(); }} hitSlop={12} style={styles.back}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
         </Pressable>
+        )}
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Trash</Text>
           <Text style={styles.sub}>
@@ -81,7 +86,7 @@ export function Trash({ onBack }: { onBack: () => void }) {
         </View>
       ) : (
         <>
-          {!selecting && <Text style={styles.tip}>Tap to preview · long-press to select</Text>}
+          {!selecting && <Text style={[styles.tip, wide && { paddingHorizontal: 28 }]}>{IS_DESKTOP ? 'Click to preview. Hold the mouse on one to select.' : 'Tap to preview · long-press to select'}</Text>}
           <PhotoGrid
             items={store.trash}
             selected={selected}
@@ -110,7 +115,7 @@ export function Trash({ onBack }: { onBack: () => void }) {
               ]}
             />
           ) : (
-          <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+          <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }, wide && styles.footerWide]}>
             {!!msg && <Text style={styles.msg}>{msg}</Text>}
             <GradientButton
               label={busy ? (mode === 'apps' ? 'Uninstalling…' : 'Deleting…') : `${mode === 'apps' ? 'Uninstall' : 'Delete'} ${store.trash.length} · ${formatBytes(total)}`}
@@ -153,6 +158,8 @@ const styles = StyleSheet.create({
   back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   title: { color: colors.text, fontSize: 28, fontWeight: '900' },
   sub: { color: colors.muted, fontSize: 13, fontWeight: '600' },
+  headerWide: { paddingHorizontal: 28, paddingBottom: 14 },
+  footerWide: { backgroundColor: 'transparent', paddingBottom: 24 },
   restoreAll: { color: colors.keep, fontWeight: '800', fontSize: 14 },
   tip: { color: colors.muted, fontSize: 12, paddingHorizontal: 16, paddingBottom: 10 },
   cell: { borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surface },

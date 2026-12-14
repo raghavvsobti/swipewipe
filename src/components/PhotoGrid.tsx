@@ -9,6 +9,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { scheduleOnRN } from 'react-native-worklets';
 import type { Item } from '../media';
 import { colors, formatDuration } from '../theme';
+import { useLayout } from '../layout';
 import { FileThumb } from './FileView';
 import { AppThumb } from './AppView';
 import { AudioThumb } from './AudioView';
@@ -30,9 +31,10 @@ type Props = {
 const COLS_KEY = 'swipewipe:gridcols';
 const MIN_COLS = 1;
 const MAX_COLS = 6;
-const PAD = 10;
+const MAX_COLS_WIDE = 12;
 const GAP = 4;
 let savedCols = 3;
+let savedColsWide = 0;
 
 /** Height over width, so every tile keeps its own shape and nothing is cropped. */
 function ratio(item: Item): number {
@@ -48,34 +50,43 @@ function ratio(item: Item): number {
  * Only tiles near the screen are drawn, so big albums stay smooth.
  */
 export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum, bottomPad = 24, header, onEndReached }: Props) {
-  const { width, height: screenH } = useWindowDimensions();
-  const [cols, setColsState] = useState(savedCols);
+  const { height: screenH } = useWindowDimensions();
+  const { wide, content } = useLayout();
+  // The grid measures itself: beside a sidebar it is narrower than the window.
+  const [measured, setMeasured] = useState(0);
+  const width = measured || content;
+  const maxCols = wide ? MAX_COLS_WIDE : MAX_COLS;
+  const key = wide ? `${COLS_KEY}:wide` : COLS_KEY;
+  const [cols, setColsState] = useState(wide ? savedColsWide || Math.max(4, Math.min(8, Math.round(content / 190))) : savedCols);
   const [headerH, setHeaderH] = useState(0);
   const [scrollY, setScrollY] = useState(0);
   const lastY = useRef(0);
   const selecting = selected.size > 0;
 
   useEffect(() => {
-    AsyncStorage.getItem(COLS_KEY)
+    AsyncStorage.getItem(key)
       .then((v) => {
         const n = Number(v);
-        if (n >= MIN_COLS && n <= MAX_COLS) {
-          savedCols = n;
+        if (n >= MIN_COLS && n <= maxCols) {
+          if (wide) savedColsWide = n;
+          else savedCols = n;
           setColsState(n);
         }
       })
       .catch(() => {});
-  }, []);
+  }, [key, maxCols, wide]);
 
   const setCols = (n: number) => {
-    const c = Math.min(MAX_COLS, Math.max(MIN_COLS, n));
+    const c = Math.min(maxCols, Math.max(MIN_COLS, n));
     if (c === cols) return;
     Haptics.selectionAsync().catch(() => {});
-    savedCols = c;
+    if (wide) savedColsWide = c;
+    else savedCols = c;
     setColsState(c);
-    AsyncStorage.setItem(COLS_KEY, String(c)).catch(() => {});
+    AsyncStorage.setItem(key, String(c)).catch(() => {});
   };
 
+  const PAD = wide ? 28 : 10;
   const colW = (width - PAD * 2 - GAP * (cols - 1)) / cols;
   const CONTROL_H = 40;
 
@@ -90,7 +101,7 @@ export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum
       return p;
     });
     return { pos, total: Math.max(0, ...colH) };
-  }, [items, cols, colW]);
+  }, [items, cols, colW, PAD]);
 
   const top = headerH + CONTROL_H;
   const from = scrollY - top - screenH;
@@ -135,16 +146,16 @@ export function PhotoGrid({ items, selected, onSelect, onOpen, trashIds, inAlbum
 
   return (
     <GestureDetector gesture={pinch}>
-      <Animated.View style={[{ flex: 1 }, pinchStyle]}>
+      <Animated.View style={[{ flex: 1 }, pinchStyle]} onLayout={(e) => setMeasured(Math.round(e.nativeEvent.layout.width))}>
         <ScrollView simultaneousWith={pinch} onScroll={onScroll} scrollEventThrottle={64} contentContainerStyle={{ paddingBottom: bottomPad }}>
-          <View onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)} style={{ paddingHorizontal: 16 }}>
+          <View onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)} style={{ paddingHorizontal: wide ? 28 : 16 }}>
             {header}
           </View>
-          <View style={[styles.control, { height: CONTROL_H }]}>
-            <Text style={styles.controlText}>{items.length} items · pinch to resize</Text>
+          <View style={[styles.control, { height: CONTROL_H }, wide && { paddingHorizontal: 28 }]}>
+            <Text style={styles.controlText}>{items.length} items{wide ? '' : ' · pinch to resize'}</Text>
             <View style={styles.stepper}>
-              <Pressable onPress={() => setCols(cols + 1)} hitSlop={8} style={styles.stepBtn} disabled={cols >= MAX_COLS}>
-                <Ionicons name="remove" size={16} color={cols >= MAX_COLS ? colors.border : colors.text} />
+              <Pressable onPress={() => setCols(cols + 1)} hitSlop={8} style={styles.stepBtn} disabled={cols >= maxCols}>
+                <Ionicons name="remove" size={16} color={cols >= maxCols ? colors.border : colors.text} />
               </Pressable>
               <Ionicons name="grid-outline" size={14} color={colors.muted} />
               <Text style={styles.stepNum}>{cols}</Text>

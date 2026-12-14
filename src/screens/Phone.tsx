@@ -5,6 +5,7 @@ import { MONO } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Columns, useLayout } from '../layout';
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -70,6 +71,7 @@ const OS = IS_IOS ? 'iOS' : !IS_DESKTOP ? 'Android' : (globalThis as { swipewipe
 
 export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mode) => void; openSettings: () => void; openProgress: () => void }) {
   const insets = useSafeAreaInsets();
+  const { wide, content } = useLayout();
   const { config } = useConfig();
   const { record } = useActivity();
   const native =
@@ -221,23 +223,24 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
   const maxToday = Math.max(1, ...today.map((t) => t.ms));
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.header}>
+    <View style={[styles.root, { paddingTop: insets.top + (wide ? 18 : 8) }]}>
+      <View style={[styles.header, wide && { paddingHorizontal: 28 }]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.logo}>
             {IS_DESKTOP ? 'Computer' : 'Phone'}<Text style={{ color: colors.keep }}>Health</Text>
           </Text>
           <Text style={styles.sub}>Storage, junk, memory and battery</Text>
         </View>
-        {config.streaks && <StreakChip onPress={openProgress} />}
-        <RoundButton icon="settings-outline" size={40} color={colors.muted} onPress={() => { tap(); openSettings(); }} />
+        {!wide && config.streaks && <StreakChip onPress={openProgress} />}
+        {!wide && <RoundButton icon="settings-outline" size={40} color={colors.muted} onPress={() => { tap(); openSettings(); }} />}
       </View>
-      <ModeSwitch setMode={setMode} />
+      {!wide && <ModeSwitch setMode={setMode} />}
 
       {!native ? (
         <Text style={styles.note}>This build lacks the phone module.</Text>
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 30 }}>
+        <ScrollView contentContainerStyle={[{ padding: 16, gap: 14, paddingBottom: insets.bottom + 30 }, wide && styles.page]}>
+          <Columns n={wide && content >= 820 ? 2 : 1} gap={16} lead={1}>
           <Animated.View entering={FadeInDown.springify()}>
             <LinearGradient colors={['#10202A', '#140C2A']} style={[styles.hero, { borderColor: health.color }]}>
               <View style={[styles.scoreRing, { borderColor: health.color }]}>
@@ -496,6 +499,7 @@ export function Phone({ setMode, openSettings, openProgress }: { setMode: (m: Mo
               </>
             )}
           </Card>}
+          </Columns>
         </ScrollView>
       )}
 
@@ -516,6 +520,7 @@ function UsageAsk() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12 },
+  page: { padding: 28, paddingTop: 20, width: '100%', maxWidth: 1180 },
   logo: { color: colors.text, fontSize: 30, fontWeight: '900', letterSpacing: -1 },
   sub: { color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 2 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 18, borderRadius: 26, borderWidth: 1.5 },

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
+import { useLayout } from '../layout';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
@@ -19,8 +20,9 @@ export function SelectionHeader({
   onAll: () => void;
   onClear: () => void;
 }) {
+  const { wide } = useLayout();
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, wide && { paddingHorizontal: 28 }]}>
       <Pressable onPress={() => { tap(); onClear(); }} hitSlop={10} style={styles.iconBtn}>
         <Ionicons name="close" size={22} color={colors.text} />
       </Pressable>
@@ -34,9 +36,11 @@ export function SelectionHeader({
 
 export function SelectionBar({ actions }: { actions: BarAction[] }) {
   const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
   return (
-    <View style={[styles.bar, { paddingBottom: insets.bottom + 10 }]}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barInner}>
+    <View style={wide ? [styles.float, { bottom: insets.bottom + 20 }] : undefined} pointerEvents="box-none">
+    <View style={wide ? styles.pill : [styles.bar, { paddingBottom: insets.bottom + 10 }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={wide ? styles.pillInner : styles.barInner}>
         {actions.map((a) => (
           <Pressable
             key={a.label}
@@ -51,6 +55,7 @@ export function SelectionBar({ actions }: { actions: BarAction[] }) {
           </Pressable>
         ))}
       </ScrollView>
+    </View>
     </View>
   );
 }
@@ -70,6 +75,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingTop: 10,
   },
+  float: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  pill: { maxWidth: '92%', borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: 'rgba(21,21,34,0.98)', paddingVertical: 8 },
+  pillInner: { paddingHorizontal: 10, gap: 4 },
   barInner: { paddingHorizontal: 12, gap: 4, minWidth: '100%', justifyContent: 'space-around' },
   action: { alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 4, minWidth: 64 },
   actionText: { color: colors.text, fontSize: 11, fontWeight: '700' },

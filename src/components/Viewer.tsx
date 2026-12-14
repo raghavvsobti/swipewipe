@@ -99,7 +99,7 @@ export function Viewer({ items, index, onClose, actions, onUninstall }: Props) {
   const mode = useMode();
 
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={close} statusBarTranslucent>
+    <Modal visible={visible} animationType="fade" onRequestClose={close} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
       <GestureHandlerRootView style={styles.root}>
         {visible && (
           <FlatList

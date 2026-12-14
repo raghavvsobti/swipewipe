@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
+import { dialogBox, dialogWrap, useLayout } from '../layout';
 import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme';
@@ -16,11 +17,12 @@ export type MenuOption = {
 /** Bottom menu with a title and a list of options. */
 export function Menu({ title, options, onClose }: { title: string | null; options: MenuOption[]; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
   return (
-    <Modal visible={!!title} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={!!title} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
       <Pressable style={styles.scrim} onPress={onClose} />
-      <View style={styles.bottomWrap} pointerEvents="box-none">
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+      <View style={[styles.bottomWrap, wide && dialogWrap]} pointerEvents="box-none">
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }, wide && dialogBox, wide && { width: 420 }]}>
           <Text style={styles.title} numberOfLines={1}>{title}</Text>
           {options.map((o) => (
             <Pressable
@@ -63,10 +65,10 @@ export function NamePrompt({
   const [value, setValue] = useState(initial);
   useEffect(() => setValue(initial), [initial, title]);
   return (
-    <Modal visible={!!title} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={!!title} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
       <Pressable style={styles.scrim} onPress={onClose} />
       <KeyboardAvoidingView behavior="padding" style={styles.centerWrap} pointerEvents="box-none">
-        <View style={styles.card}>
+        <View style={[styles.card, styles.cardWide]}>
           <Text style={styles.title}>{title}</Text>
           <TextInput
             autoFocus
@@ -103,6 +105,7 @@ const styles = StyleSheet.create({
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
   bottomWrap: { flex: 1, justifyContent: 'flex-end' },
   centerWrap: { flex: 1, justifyContent: 'center', padding: 24 },
+  cardWide: { width: 440, maxWidth: '100%', alignSelf: 'center' },
   sheet: {
     backgroundColor: colors.bg2,
     borderTopLeftRadius: 24,

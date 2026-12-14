@@ -34,7 +34,7 @@ export function Onboarding({ onGrant, denied, limited }: Props) {
   }));
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24 }]}>
+    <View style={[styles.root, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, width: '100%', maxWidth: 560, alignSelf: 'center' }]}>
       <View style={styles.hero}>
         <View style={[styles.ghost, { transform: [{ rotate: '-8deg' }, { translateX: -30 }] }]} />
         <View style={[styles.ghost, { transform: [{ rotate: '8deg' }, { translateX: 30 }] }]} />

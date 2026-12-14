@@ -2,7 +2,7 @@
   "expo": {
     "name": "SwipeWipe",
     "slug": "swipewipe",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -13,13 +13,19 @@
       "buildNumber": "1",
       "icon": "./assets/icon-ios.png",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
       },
       "requireFullScreen": true
     },
     "android": {
       "package": "com.raghavvsobti.swipewipe",
-      "versionCode": 29,
+      "versionCode": 30,
       "adaptiveIcon": {
         "backgroundColor": "#7B61FF",
         "foregroundImage": "./assets/android-icon-foreground.png",

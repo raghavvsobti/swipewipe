@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useState } from 'react';
+import { dialogBox, dialogWrap, useLayout } from '../layout';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -148,6 +149,7 @@ export function DaySheet({ dayK, onClose }: { dayK: string | null; onClose: () =
   const mood = moodFor(d, config.dailyGoal);
   const date = dayK ? new Date(`${dayK}T12:00:00`) : new Date();
   const label = date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const { wide } = useLayout();
   const stats = [
     { icon: 'close-circle' as const, color: colors.del, n: String(d.wiped), label: 'Wiped' },
     { icon: 'heart' as const, color: colors.keep, n: String(d.kept), label: 'Kept' },
@@ -155,11 +157,11 @@ export function DaySheet({ dayK, onClose }: { dayK: string | null; onClose: () =
     { icon: 'cloud-done' as const, color: colors.keep2, n: formatBytes(d.freed), label: 'Freed' },
   ];
   return (
-    <Modal visible={!!dayK} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={!!dayK} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
       <Pressable style={styles.scrim} onPress={onClose} />
-      <View style={styles.sheetWrap} pointerEvents="box-none">
-        <View style={styles.sheet}>
-          <View style={styles.grabber} />
+      <View style={[styles.sheetWrap, wide && dialogWrap]} pointerEvents="box-none">
+        <View style={[styles.sheet, wide && dialogBox]}>
+          {!wide && <View style={styles.grabber} />}
           <View style={styles.sheetHead}>
             <View style={[styles.moodBubble, { backgroundColor: mood.color }]}>
               <Text style={{ fontSize: 30 }}>{mood.emoji}</Text>
@@ -265,7 +267,7 @@ export function CelebrationHost() {
   const lvl = celebration.kind === 'level' ? LEVELS.at(celebration.index) : null;
   const color = celebration.kind === 'streak' ? flameColor(streak) : colors.gold;
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={dismiss} statusBarTranslucent>
+    <Modal visible transparent animationType="fade" onRequestClose={dismiss} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
       <View style={styles.celebrate}>
         {config.confetti && <Celebration bytes={0} count={0} onDone={dismiss} piecesOnly />}
         <Animated.View style={[styles.celebrateCard, pop, { borderColor: color }]}>
@@ -394,6 +396,7 @@ const styles = StyleSheet.create({
   celebrate: { flex: 1, backgroundColor: 'rgba(7,7,13,0.9)', alignItems: 'center', justifyContent: 'center' },
   celebrateCard: {
     width: '84%',
+    maxWidth: 440,
     alignItems: 'center',
     padding: 28,
     borderRadius: 32,

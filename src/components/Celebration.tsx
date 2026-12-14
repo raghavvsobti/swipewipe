@@ -91,6 +91,7 @@ const styles = StyleSheet.create({
   overlay: { backgroundColor: 'rgba(7,7,13,0.88)', alignItems: 'center', justifyContent: 'center', zIndex: 100 },
   box: {
     width: '84%',
+    maxWidth: 440,
     backgroundColor: colors.surface,
     borderRadius: 28,
     padding: 28,

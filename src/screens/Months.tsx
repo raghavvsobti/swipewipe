@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useState } from 'react';
+import { useLayout } from '../layout';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tap } from '../components/ui';
@@ -14,6 +15,8 @@ const cache: Record<string, MonthStat[] | null> = {};
 
 export function Months({ onBack, onPick }: { onBack: () => void; onPick: (key: string) => void }) {
   const insets = useSafeAreaInsets();
+  const { wide, content } = useLayout();
+  const cols = wide ? Math.max(2, Math.min(4, Math.floor((content - 56) / 300))) : 1;
   const store = useStore();
   const mode = useMode();
   const [months, setMonths] = useState<MonthStat[] | null>(cache[mode] ?? null);
@@ -36,11 +39,13 @@ export function Months({ onBack, onPick }: { onBack: () => void; onPick: (key: s
   const doneCount = (m: MonthStat) => m.ids.reduce((a, id) => a + (store.kept.has(id) || trashIds.has(id) ? 1 : 0), 0);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.header}>
+    <View style={[styles.root, { paddingTop: insets.top + (wide ? 18 : 8) }]}>
+      <View style={[styles.header, wide && { paddingHorizontal: 28 }]}>
+        {!wide && (
         <Pressable onPress={() => { tap(); onBack(); }} hitSlop={12} style={styles.back}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
         </Pressable>
+        )}
         <View>
           <Text style={styles.title}>By month</Text>
           <Text style={styles.sub}>Clean one month at a time</Text>
@@ -55,8 +60,11 @@ export function Months({ onBack, onPick }: { onBack: () => void; onPick: (key: s
       ) : (
         <FlatList
           data={months}
+          key={cols}
+          numColumns={cols}
+          columnWrapperStyle={cols > 1 ? { gap: 12 } : undefined}
           keyExtractor={(m) => m.key}
-          contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 24 }}
+          contentContainerStyle={{ padding: wide ? 28 : 16, paddingTop: wide ? 20 : 16, gap: wide ? 12 : 10, paddingBottom: insets.bottom + 24 }}
           renderItem={({ item }) => {
             const done = doneCount(item);
             const pct = item.total ? done / item.total : 0;
@@ -67,7 +75,7 @@ export function Months({ onBack, onPick }: { onBack: () => void; onPick: (key: s
                   tap();
                   onPick(item.key);
                 }}
-                style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+                style={({ pressed }) => [styles.row, cols > 1 && { flex: 1, maxWidth: `${100 / cols}%` }, { opacity: pressed ? 0.7 : 1 }]}
               >
                 <View style={{ flex: 1 }}>
                   <View style={styles.rowTop}>

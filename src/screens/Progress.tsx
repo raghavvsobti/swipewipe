@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useState } from 'react';
+import { Columns, useLayout } from '../layout';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +15,7 @@ import { colors, formatBytes } from '../theme';
 /** Streak, today's goal, calendar heatmap and the level ladder. */
 export function Progress({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
+  const { wide, content } = useLayout();
   const a = useActivity();
   const { config } = useConfig();
   const [pick, setPick] = useState<string | null>(null);
@@ -39,15 +41,18 @@ export function Progress({ onBack }: { onBack: () => void }) {
   ];
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <View style={styles.header}>
+    <View style={[styles.root, { paddingTop: insets.top + (wide ? 18 : 8) }]}>
+      <View style={[styles.header, wide && { paddingHorizontal: 28 }]}>
+        {!wide && (
         <Pressable onPress={() => { tap(); onBack(); }} hitSlop={12} style={styles.back}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
         </Pressable>
+        )}
         <Text style={styles.title}>Progress</Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 30 }}>
+      <ScrollView contentContainerStyle={[{ padding: 16, gap: 14, paddingBottom: insets.bottom + 30 }, wide && styles.page, wide && content < 820 && { maxWidth: 640 }]}>
+        <Columns n={wide && content >= 820 ? 2 : 1} gap={16}>
         <Animated.View entering={FadeInDown.springify()}>
           <LinearGradient colors={['#2A1406', '#1A0B1E']} style={[styles.hero, { borderColor: color }]}>
             <View style={styles.heroRow}>
@@ -97,6 +102,7 @@ export function Progress({ onBack }: { onBack: () => void }) {
             </View>
           ))}
         </Animated.View>
+        </Columns>
       </ScrollView>
 
       <DaySheet dayK={pick} onClose={() => setPick(null)} />
@@ -109,6 +115,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
   back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   title: { color: colors.text, fontSize: 28, fontWeight: '900' },
+  page: { padding: 28, paddingTop: 20, width: '100%', maxWidth: 1180 },
   hero: { borderRadius: 28, padding: 18, borderWidth: 1.5 },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   streakNum: { fontSize: 56, fontWeight: '900', lineHeight: 60 },

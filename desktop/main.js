@@ -52,7 +52,7 @@ function createWindow() {
   win.loadURL('app://local/index.html');
   // Thin scrollbars that stay out of the way, like on the phone.
   win.webContents.on('did-finish-load', () => {
-    win.webContents.insertCSS('::-webkit-scrollbar{width:6px;height:0}::-webkit-scrollbar-thumb{background:#2A2A40;border-radius:3px}::-webkit-scrollbar-track{background:transparent}');
+    win.webContents.insertCSS('::-webkit-scrollbar{width:6px;height:0}::-webkit-scrollbar-thumb{background:#2A2A40;border-radius:3px}::-webkit-scrollbar-track{background:transparent}:focus{outline:none}:focus-visible{outline:2px solid rgba(123,97,255,.85);outline-offset:2px}');
   });
   // Links open in the browser, never inside the app window.
   win.webContents.setWindowOpenHandler(({ url }) => {

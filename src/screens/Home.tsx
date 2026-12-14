@@ -4,6 +4,9 @@ import * as Haptics from '../haptics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DetailPanel } from '../components/DetailPanel';
+import { MODES } from '../components/ModeSwitch';
+import { PANEL_W, useLayout } from '../layout';
 import { OrganizeSheet, type OrganizePick } from '../components/OrganizeSheet';
 import { PhotoGrid } from '../components/PhotoGrid';
 import { Sand, type SandHandle } from '../components/Sand';
@@ -75,6 +78,9 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   const mode = useMode();
   const { config } = useConfig();
   const insets = useSafeAreaInsets();
+  const { wide, xl, content } = useLayout();
+  // The deck stops growing at 1100 and sits in the middle of whatever is left.
+  const gutter = Math.max(28, (content - (xl ? PANEL_W : 0) - 1100) / 2);
   const store = useStore();
   const [queue, setQueue] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
@@ -445,7 +451,41 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   }, []);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
+    <View style={[styles.root, wide ? styles.rootWide : { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
+      <View style={[styles.col, wide && { paddingTop: insets.top + 18, paddingBottom: insets.bottom + 16 }]}>
+      {wide ? (
+        <View style={styles.bar}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.barTitle}>{MODES.find((m) => m.id === mode)?.label ?? 'Photos'}</Text>
+            <Text style={styles.barSub} numberOfLines={1}>
+              {visible.length
+                ? view === 'deck'
+                  ? `Card ${Math.min(offset + 1, visible.length)} of ${visible.length}${page.current.hasMore ? '+' : ''}`
+                  : `${visible.length}${page.current.hasMore ? '+' : ''} loaded`
+                : loading
+                ? 'Loading'
+                : 'Nothing left in this view'}
+            </Text>
+          </View>
+          <View style={styles.viewSeg}>
+            {(['deck', 'grid'] as const).map((v) => (
+              <Pressable
+                key={v}
+                onPress={() => {
+                  tap();
+                  setSelected(new Set());
+                  setView(v);
+                }}
+                style={[styles.viewBtn, view === v && styles.viewOn]}
+              >
+                <Ionicons name={v === 'deck' ? 'albums-outline' : 'grid-outline'} size={15} color={view === v ? colors.text : colors.muted} />
+                <Text style={[styles.viewText, view === v && { color: colors.text }]}>{v === 'deck' ? 'Cards' : 'Grid'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : (
+      <>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Pressable
@@ -493,6 +533,8 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         <ToolPill icon="albums-outline" label="Library" color={colors.gold} onPress={openLibrary} badge={store.favorites.length} />
         <ToolPill icon="trash-outline" label={trashBytes > 0 ? formatBytes(trashBytes) : 'Trash'} color={colors.del} onPress={openTrash} badge={store.trash.length} />
       </View>
+      </>
+      )}
 
       {store.folderQueue.length > 0 && (
         <Pressable
@@ -510,7 +552,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
               setFlushing(false);
             }
           }}
-          style={styles.folderPill}
+          style={[styles.folderPill, wide && styles.inset]}
         >
           <Ionicons name="folder" size={16} color={colors.keep} />
           <Text style={styles.folderPillText}>
@@ -520,8 +562,8 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
         </Pressable>
       )}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flexGrow: 0 }}>
-        <Chip
+      <ScrollView horizontal={!wide} scrollEnabled={!wide} showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.chips, wide && styles.chipsWide]} style={{ flexGrow: 0 }}>
+        {!wide && <Chip
           label={view === 'grid' ? 'Cards' : 'Grid'}
           icon={view === 'grid' ? 'albums-outline' : 'grid-outline'}
           active={view === 'grid'}
@@ -529,7 +571,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
             setSelected(new Set());
             setView(view === 'grid' ? 'deck' : 'grid');
           }}
-        />
+        />}
         {filters.map(({ f, label, icon }) => (
           <Chip key={label} label={label} icon={icon} active={same(filter, f)} onPress={() => setFilter(f)} />
         ))}
@@ -563,7 +605,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       </ScrollView>
 
       {rethink && (
-        <View style={styles.rethinkBar}>
+        <View style={[styles.rethinkBar, wide && styles.inset]}>
           <Ionicons name="refresh-circle" size={18} color={colors.gold} />
           <Text style={styles.rethinkText} numberOfLines={1}>
             Rethinking {rethinkCat ? (rethinkCat === FAV_LIST ? 'Favorites' : rethinkCat) : 'everything you kept'} · {reviewed.size} done
@@ -577,7 +619,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       {view === 'grid' ? (
         <View style={{ flex: 1 }}>
           {selected.size > 0 ? (
-            <View style={styles.selHead}>
+            <View style={[styles.selHead, wide && { paddingHorizontal: 28 }]}>
               <Pressable onPress={() => { tap(); setSelected(new Set()); }} hitSlop={10}>
                 <Ionicons name="close" size={20} color={colors.text} />
               </Pressable>
@@ -593,7 +635,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
               </Pressable>
             </View>
           ) : (
-            <Text style={styles.gridHint}>Long-press to select many · tap to view</Text>
+            <Text style={[styles.gridHint, wide && { paddingHorizontal: 28 }]}>{IS_DESKTOP ? 'Hold the mouse on one to select many. Click to view.' : 'Long-press to select many · tap to view'}</Text>
           )}
           {loading && !visible.length ? (
             <ActivityIndicator color={colors.accent} style={{ marginTop: 40 }} />
@@ -615,7 +657,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
           )}
         </View>
       ) : (
-      <View style={styles.deck}>
+      <View style={[styles.deck, wide && { marginHorizontal: gutter, marginBottom: 16 }]}>
         {loading && !top3.length ? (
           <View style={styles.center}>
             <ActivityIndicator color={colors.accent} size="large" />
@@ -668,7 +710,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       </View>
       )}
 
-      {view === 'deck' && config.prevNext && top3.length > 0 && (
+      {view === 'deck' && !wide && config.prevNext && top3.length > 0 && (
         <View style={styles.navRow}>
           <Pressable onPress={goPrev} disabled={!canPrev} style={[styles.navBtn, !canPrev && styles.navOff]}>
             <Ionicons name="chevron-back" size={18} color={colors.text} />
@@ -686,18 +728,87 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       )}
 
       {view === 'deck' && (
-      <>
+      <View style={wide ? [styles.controlsWide, { marginHorizontal: gutter }] : undefined}>
+      {wide && (
+        <View style={styles.sideSlot}>
+          {config.prevNext && top3.length > 0 && (
+            <Pressable onPress={goPrev} disabled={!canPrev} style={[styles.navBtn, !canPrev && styles.navOff]}>
+              <Ionicons name="chevron-back" size={18} color={colors.text} />
+              <Text style={styles.navText}>Prev</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       <View style={styles.actions}>
         {config.undo && <RoundButton icon="arrow-undo" size={46} color={colors.keep2} disabled={!store.canUndo} onPress={doUndo} />}
-        <RoundButton icon="close" size={70} color={colors.del} disabled={!top3.length} onPress={() => doSwipe('left')} />
-        {config.swipeUpFavorite && <RoundButton icon="star" size={54} color={colors.gold} disabled={!top3.length} onPress={() => doSwipe('up')} />}
-        <RoundButton icon="heart" size={70} color={colors.keep} disabled={!top3.length} onPress={() => doSwipe('right')} />
+        <RoundButton icon="close" size={wide ? 64 : 70} color={colors.del} disabled={!top3.length} onPress={() => doSwipe('left')} />
+        {config.swipeUpFavorite && <RoundButton icon="star" size={wide ? 50 : 54} color={colors.gold} disabled={!top3.length} onPress={() => doSwipe('up')} />}
+        <RoundButton icon="heart" size={wide ? 64 : 70} color={colors.keep} disabled={!top3.length} onPress={() => doSwipe('right')} />
         <RoundButton icon="folder-open" size={46} color={colors.accent} disabled={!top3.length} onPress={() => { tap(); setOrganizing(true); }} />
       </View>
+      {wide && (
+        <View style={[styles.sideSlot, { alignItems: 'flex-end' }]}>
+          {config.prevNext && top3.length > 0 && (
+            <Pressable onPress={goNext} disabled={!canNext} style={[styles.navBtn, !canNext && styles.navOff]}>
+              <Text style={styles.navText}>Next</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.text} />
+            </Pressable>
+          )}
+        </View>
+      )}
+      {!wide && (
       <Text style={styles.hint} numberOfLines={1} adjustsFontSizeToFit>
         {config.swipeUpFavorite ? '← wipe · ↑ favorite · keep →' : '← wipe · keep →'} · {IS_DESKTOP ? 'arrow keys work · Z undoes' : `hold to select${config.shakeUndo ? ' · shake to undo' : ''}`}
       </Text>
-      </>
+      )}
+      </View>
+      )}
+      {wide && view === 'deck' && !xl && (
+        <Text style={styles.hint} numberOfLines={1}>
+          {IS_DESKTOP ? 'Arrow keys decide, Z undoes, Space opens' : `Swipe left to wipe, right to keep${config.swipeUpFavorite ? ', up to favorite' : ''}`}
+        </Text>
+      )}
+      </View>
+
+      {wide && xl && view === 'deck' && (
+        <DetailPanel
+          item={top3[0]}
+          next={visible.slice(offset + 1, offset + 7)}
+          onJump={(it) => {
+            const i = visible.indexOf(it);
+            if (i >= 0 && !swiping.current) {
+              setEntering(null);
+              setOffset(i);
+            }
+          }}
+          folder={top3[0] ? (top3[0].isFile || IS_DESKTOP ? folderOf(top3[0]) : top3[0].albumId ? titles[top3[0].albumId] : undefined) : undefined}
+          cats={top3[0] ? store.catsOf(top3[0].id) : undefined}
+          fav={!!top3[0] && store.isFav(top3[0].id)}
+          onOpen={top3[0] ? () => setViewIndex(offset) : undefined}
+          onReveal={
+            top3[0] && !top3[0].isApp
+              ? () => {
+                  const it = top3[0];
+                  (IS_DESKTOP ? shareItem(it) : openExternal(mode, it)).catch(() => setToast('Could not open this'));
+                }
+              : undefined
+          }
+          trashCount={store.trash.length}
+          trashBytes={trashBytes}
+          onTrash={openTrash}
+          keys={
+            IS_DESKTOP
+              ? [
+                  { key: '←', does: 'Wipe' },
+                  { key: '→', does: 'Keep' },
+                  ...(config.swipeUpFavorite ? [{ key: '↑', does: 'Favorite' }] : []),
+                  ...(config.undo ? [{ key: 'Z', does: 'Undo the last one' }] : []),
+                  ...(config.prevNext ? [{ key: '[ ]', does: 'Previous and next card' }] : []),
+                  { key: 'Space', does: 'Open full size' },
+                ]
+              : []
+          }
+        />
       )}
 
       {view === 'grid' && selected.size > 0 && (
@@ -754,6 +865,19 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  rootWide: { flexDirection: 'row' },
+  col: { flex: 1, minWidth: 0 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 28 },
+  barTitle: { color: colors.text, fontSize: 28, fontWeight: '900', letterSpacing: -0.6 },
+  barSub: { color: colors.muted, fontSize: 13, fontWeight: '600', marginTop: 2 },
+  viewSeg: { flexDirection: 'row', padding: 3, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  viewBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 14, borderRadius: 9 },
+  viewOn: { backgroundColor: colors.surface2 },
+  viewText: { color: colors.muted, fontSize: 13, fontWeight: '800' },
+  chipsWide: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 28, paddingTop: 16, paddingBottom: 14 },
+  inset: { marginHorizontal: 28 },
+  controlsWide: { flexDirection: 'row', alignItems: 'center' },
+  sideSlot: { flex: 1, alignItems: 'flex-start' },
   meterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5 },
   meter: { width: 70, height: 5, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
   meterFill: { height: 5, borderRadius: 3, backgroundColor: colors.keep },

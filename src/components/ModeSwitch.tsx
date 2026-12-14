@@ -7,7 +7,7 @@ import { useMode, type Mode } from '../mode';
 import { colors } from '../theme';
 import { tap } from './ui';
 
-const MODES: { id: Mode; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+export const MODES: { id: Mode; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'photos', label: 'Photos', icon: 'images' },
   { id: 'files', label: 'Files', icon: 'document-text' },
   { id: 'audio', label: 'Audio', icon: 'musical-notes' },

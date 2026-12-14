@@ -1,6 +1,7 @@
 import { IS_DESKTOP } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useState } from 'react';
+import { dialogBox, dialogWrap, useLayout } from '../layout';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -46,6 +47,7 @@ let lastTab: 'cats' | 'albums' = 'cats';
 export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: Props) {
   const bulk = (count ?? 0) > 0;
   const insets = useSafeAreaInsets();
+  const { wide } = useLayout();
   const { height } = useWindowDimensions();
   const store = useStore();
   const [albums, setAlbums] = useState<Album[] | null>(null);
@@ -122,11 +124,11 @@ export function OrganizeSheet({ visible, item, count, onClose, onPick, busy }: P
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
       <Pressable style={styles.scrim} onPress={onClose} />
-      <KeyboardAvoidingView behavior="padding" style={styles.wrap} pointerEvents="box-none">
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
-          <View style={styles.grabber} />
+      <KeyboardAvoidingView behavior="padding" style={[styles.wrap, wide && dialogWrap]} pointerEvents="box-none">
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }, wide && dialogBox]}>
+          {!wide && <View style={styles.grabber} />}
           <ScrollView style={{ maxHeight: height * 0.8 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Text style={styles.title}>{bulk ? `Organize ${count} items` : 'Organize'}</Text>
             <Text style={styles.sub}>

@@ -260,8 +260,9 @@ export function Tutorial({ visible, onDone }: { visible: boolean; onDone: () => 
   const last = step === STEPS.length - 1;
 
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onDone} statusBarTranslucent>
+    <Modal visible={visible} animationType="fade" onRequestClose={onDone} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
       <LinearGradient colors={['#07070D', '#140C2A', '#07070D']} style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 20 }]}>
+        <View style={styles.column}>
         <View style={styles.top}>
           <Text style={styles.count}>
             {step + 1} / {STEPS.length}
@@ -298,12 +299,15 @@ export function Tutorial({ visible, onDone }: { visible: boolean; onDone: () => 
             style={{ flex: 1 }}
           />
         </View>
+      </View>
       </LinearGradient>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  // Tablets and desktops: the walkthrough stays a phone-wide column in the middle.
+  column: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
   root: { flex: 1, paddingHorizontal: 24 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   count: { color: colors.muted, fontWeight: '800' },
@@ -372,6 +376,6 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginVertical: 16 },
   pageDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.surface2 },
   pageDotOn: { width: 24, backgroundColor: colors.accent },
-  btnRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  btnRow: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
   backBtn: { width: 58, height: 58, borderRadius: 20, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
 });
