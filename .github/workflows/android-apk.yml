@@ -3,6 +3,8 @@ name: Build Android APK
 on:
   push:
     branches: [main]
+    # The website lives in landing/ and needs no app build.
+    paths-ignore: ['landing/**']
   workflow_dispatch:
 
 permissions:
