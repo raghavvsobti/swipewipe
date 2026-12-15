@@ -11,6 +11,7 @@ export type Config = {
   confetti: boolean;
   autoplayVideos: boolean;
   swipeUpFavorite: boolean;
+  swipeDownSave: boolean;
   prevNext: boolean;
   undo: boolean;
   cardBadges: boolean;
@@ -37,6 +38,7 @@ export const DEFAULT_CONFIG: Config = {
   confetti: true,
   autoplayVideos: true,
   swipeUpFavorite: true,
+  swipeDownSave: true,
   prevNext: true,
   undo: true,
   cardBadges: true,

@@ -67,7 +67,12 @@ type Store = {
   recentAlbums: string[];
   touchCat: (name: string) => void;
   touchAlbum: (title: string) => void;
+  /** The last album or lists picked in Organize. Swipe down saves there again. */
+  lastDest: Dest | null;
+  setLastDest: (d: Dest | null) => void;
 };
+
+export type Dest = { type: 'cats'; cats: string[] } | { type: 'album'; title: string; id?: string };
 
 const Ctx = createContext<Store | null>(null);
 
@@ -102,6 +107,7 @@ export function StoreProvider({
   const [autoAlbum, setAutoAlbumState] = useState<Record<string, boolean>>({});
   const [recentCats, setRecentCats] = useState<string[]>([]);
   const [recentAlbums, setRecentAlbums] = useState<string[]>([]);
+  const [lastDest, setLastDest] = useState<Dest | null>(null);
   // Labels as folders: tagged items wait here, then move together with one Android confirmation.
   const [folderQueue, setFolderQueue] = useState<{ item: Item; label: string }[]>([]);
   const movedRef = useRef<Record<string, string>>({});
@@ -128,6 +134,7 @@ export function StoreProvider({
         setAutoAlbumState(d.autoAlbum ?? {});
         setRecentCats(d.recentCats ?? []);
         setRecentAlbums(d.recentAlbums ?? []);
+        setLastDest(d.lastDest ?? null);
         setFolderQueue(d.folderQueue ?? []);
       })
       .catch(() => {})
@@ -138,11 +145,11 @@ export function StoreProvider({
     if (!ready || !loadOk.current) return;
     const t = setTimeout(() => {
       save(KEY, {
-        kept: [...kept], trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums, folderQueue,
+        kept: [...kept], trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums, folderQueue, lastDest,
       }).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
-  }, [ready, kept, trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums, folderQueue]);
+  }, [ready, kept, trash, favorites, categories, tagged, stats, synced, movedTo, autoAlbum, recentCats, recentAlbums, folderQueue, lastDest]);
 
   const trashIds = useMemo(() => new Set(trash.map((t) => t.id)), [trash]);
   movedRef.current = movedTo;
@@ -352,6 +359,7 @@ export function StoreProvider({
       setSynced((t) => renameKey(t, from, name));
       setAutoAlbumState((t) => renameKey(t, from, name));
       setRecentCats((r) => r.map((x) => (x === from ? name : x)));
+      setLastDest((d) => (d?.type === 'cats' ? { type: 'cats', cats: d.cats.map((x) => (x === from ? name : x)) } : d));
       return true;
     },
     [categories],
@@ -360,6 +368,7 @@ export function StoreProvider({
   const renameAlbumRefs = useCallback((from: string, to: string) => {
     setMovedTo((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v === from ? to : v])));
     setRecentAlbums((r) => r.map((x) => (x === from ? to : x)));
+    setLastDest((d) => (d?.type === 'album' && d.title === from ? { ...d, title: to } : d));
   }, []);
 
   /** Swap old ids/paths for new ones everywhere, without touching album bookkeeping. */
@@ -455,11 +464,11 @@ export function StoreProvider({
     () => ({
       ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, canUndo: histLen > 0,
       restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
-      synced, movedTo, markSynced, remap, resetKept, folderQueue, queueAllLabels, flushFolders, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum,
+      synced, movedTo, markSynced, remap, resetKept, folderQueue, queueAllLabels, flushFolders, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum, lastDest, setLastDest,
     }),
     [ready, kept, trash, trashIds, favorites, categories, tagged, stats, apply, undo, histLen,
       restore, clearTrash, onDeleted, addCategory, removeCategory, unfavorite, untag, catsOf, isFav,
-      synced, movedTo, markSynced, remap, resetKept, folderQueue, queueAllLabels, flushFolders, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum],
+      synced, movedTo, markSynced, remap, resetKept, folderQueue, queueAllLabels, flushFolders, markListDone, trashMany, restoreMany, tagMany, favMany, untagMany, renameCategory, renameAlbumRefs, autoAlbum, setAutoAlbum, recentCats, recentAlbums, touchCat, touchAlbum, lastDest],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

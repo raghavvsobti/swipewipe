@@ -22,7 +22,7 @@ import { useConfig } from '../config';
 import { StreakChip } from '../components/Streak';
 import { ModeSwitch } from '../components/ModeSwitch';
 import { countAll, filtersFor, folderOf, loadPage, moveTo, openExternal, removeItems } from '../source';
-import { FAV_LIST, useStore, type Action } from '../store';
+import { FAV_LIST, useStore, type Action, type Dest } from '../store';
 import { colors, formatBytes, gradients, monthKey, monthLabel } from '../theme';
 
 type Props = {
@@ -101,6 +101,17 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   const sandRef = useRef<SandHandle>(null);
   const swiping = useRef(false);
   const pending = useRef<{ action: Action; cats?: string[] } | null>(null);
+  // Swipe down: the last album or lists picked in Organize, if they still exist.
+  const downDest = useMemo((): Dest | null => {
+    const d = store.lastDest;
+    if (!config.swipeDownSave || !d || mode === 'phone') return null;
+    if (d.type === 'album') return mode === 'apps' ? null : d;
+    const cats = d.cats.filter((c) => store.categories.includes(c));
+    return cats.length ? { type: 'cats', cats } : null;
+  }, [store.lastDest, store.categories, config.swipeDownSave, mode]);
+  const downLabel = downDest ? (downDest.type === 'album' ? downDest.title : downDest.cats.join(', ')) : undefined;
+  const downRef = useRef(downDest);
+  downRef.current = downDest;
   const [titles, setTitles] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -261,6 +272,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     }
     if (p.type === 'tags') {
       store.tagMany(items, p.cats);
+      store.setLastDest({ type: 'cats', cats: p.cats });
       setBulkOrg(false);
       afterBulk(items.map((i) => i.id), `${items.length} saved to ${p.cats.join(', ')}`);
       return;
@@ -271,6 +283,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       try {
         const moved = await moveTo(mode, items, name, p.type === 'album' ? p.album.id : undefined);
         store.markSynced(null, name, items.map((i) => i.id), moved);
+        store.setLastDest({ type: 'album', title: name, id: p.type === 'album' ? p.album.id : undefined });
         items.forEach((it) => store.apply(it, 'album'));
         setBulkOrg(false);
         afterBulk(items.map((i) => i.id), `${items.length} moved to ${name}`);
@@ -296,8 +309,28 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
   const onSwiped = useCallback(
     (item: Item, dir: Dir) => {
       swiping.current = false;
-      const p = pending.current;
+      let p = pending.current;
       pending.current = null;
+      const dest = dir === 'down' && !p ? downRef.current : null;
+      if (dest?.type === 'cats') p = { action: 'tag', cats: dest.cats };
+      if (dest?.type === 'album') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        store.apply(item, 'album');
+        if (filterRef.current.kind === 'rethink') setReviewed((r) => new Set(r).add(item.id));
+        setEntering(null);
+        setQueue((q) => q.filter((x) => x.id !== item.id));
+        setToast(`Moving to ${dest.title}`);
+        moveTo(mode, [item], dest.title, dest.id)
+          .then((moved) => {
+            store.markSynced(null, dest.title, [item.id], moved);
+            store.touchAlbum(dest.title);
+            setToast(`Moved to ${dest.title}`);
+            getAlbumTitles(true).then(setTitles);
+          })
+          .catch((e) => setToast(describeError(e)));
+        return;
+      }
+      if (dest?.type === 'cats') setToast(`Saved to ${dest.cats.join(', ')}`);
       const action: Action = p?.action ?? (dir === 'left' ? 'trash' : dir === 'up' ? 'fav' : 'keep');
       if (action === 'trash') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
       else if (action === 'fav') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -327,6 +360,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
 
   const doSwipe = (dir: Dir, action?: { action: Action; cats?: string[] }) => {
     if (swiping.current || !visible.length) return;
+    if (dir === 'down' && !action && !downRef.current) return;
     swiping.current = true;
     pending.current = action ?? null;
     topRef.current?.swipe(dir);
@@ -378,6 +412,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     }
     if (p.type === 'tags') {
       setOrganizing(false);
+      store.setLastDest({ type: 'cats', cats: p.cats });
       setToast(`Saved to ${p.cats.join(', ')}`);
       if (fromViewer) {
         store.apply(item, 'tag', p.cats);
@@ -391,6 +426,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       const name = p.type === 'album' ? p.album.title : p.name;
       const moved = await moveTo(mode, [item], name, p.type === 'album' ? p.album.id : undefined);
       store.markSynced(null, name, [item.id], moved);
+      store.setLastDest({ type: 'album', title: name, id: p.type === 'album' ? p.album.id : undefined });
       getAlbumTitles(true).then(setTitles);
       setMoving(false);
       setOrganizing(false);
@@ -436,6 +472,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
     if (k === 'ArrowLeft') doSwipe('left');
     else if (k === 'ArrowRight') doSwipe('right');
     else if (k === 'ArrowUp' && config.swipeUpFavorite) doSwipe('up');
+    else if (k === 'ArrowDown' && downDest) doSwipe('down');
     else if ((k === 'z' || k === 'Z' || k === 'Backspace') && config.undo) setToast(doUndo() ? 'Last swipe undone' : 'Nothing to undo');
     else if (k === '[' && config.prevNext) goPrev();
     else if (k === ']' && config.prevNext) goNext();
@@ -696,6 +733,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
                 cats={config.cardBadges ? store.catsOf(item.id) : undefined}
                 fav={config.cardBadges && store.isFav(item.id)}
                 allowUp={config.swipeUpFavorite}
+                downLabel={depth === 0 ? downLabel : undefined}
                 ref={depth === 0 ? topRef : undefined}
               />
             );
@@ -758,14 +796,14 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
       )}
       {!wide && (
       <Text style={styles.hint} numberOfLines={1} adjustsFontSizeToFit>
-        {config.swipeUpFavorite ? '← wipe · ↑ favorite · keep →' : '← wipe · keep →'} · {IS_DESKTOP ? 'arrow keys work · Z undoes' : `hold to select${config.shakeUndo ? ' · shake to undo' : ''}`}
+        {config.swipeUpFavorite ? '← wipe · ↑ favorite · keep →' : '← wipe · keep →'}{downLabel ? ` · ↓ ${downLabel.length > 14 ? downLabel.slice(0, 13) + '…' : downLabel}` : ''} · {IS_DESKTOP ? 'arrow keys work · Z undoes' : `hold to select${config.shakeUndo ? ' · shake to undo' : ''}`}
       </Text>
       )}
       </View>
       )}
       {wide && view === 'deck' && !xl && (
         <Text style={styles.hint} numberOfLines={1}>
-          {IS_DESKTOP ? 'Arrow keys decide, Z undoes, Space opens' : `Swipe left to wipe, right to keep${config.swipeUpFavorite ? ', up to favorite' : ''}`}
+          {IS_DESKTOP ? `Arrow keys decide${downLabel ? `, ↓ saves to ${downLabel}` : ''}, Z undoes, Space opens` : `Swipe left to wipe, right to keep${config.swipeUpFavorite ? ', up to favorite' : ''}${downLabel ? `, down to save in ${downLabel}` : ''}`}
         </Text>
       )}
       </View>
@@ -802,6 +840,7 @@ export function Home({ filter, setFilter, openTrash, openMonths, openLibrary, op
                   { key: '←', does: 'Wipe' },
                   { key: '→', does: 'Keep' },
                   ...(config.swipeUpFavorite ? [{ key: '↑', does: 'Favorite' }] : []),
+                  ...(downLabel ? [{ key: '↓', does: `Save to ${downLabel}` }] : []),
                   ...(config.undo ? [{ key: 'Z', does: 'Undo the last one' }] : []),
                   ...(config.prevNext ? [{ key: '[ ]', does: 'Previous and next card' }] : []),
                   { key: 'Space', does: 'Open full size' },

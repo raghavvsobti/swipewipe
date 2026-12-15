@@ -29,6 +29,7 @@ const SECTIONS: { title: string; rows: { key: BoolKey; label: string; note: stri
     title: 'Swiping',
     rows: [
       { key: 'swipeUpFavorite', label: 'Swipe up to favorite', note: 'Also shows the star button', icon: 'star' },
+      { key: 'swipeDownSave', label: 'Swipe down to save again', note: 'Into the last album or list you picked', icon: 'arrow-down-circle' },
       { key: 'prevNext', label: 'Prev and Next', note: 'Flip between cards before deciding', icon: 'swap-horizontal' },
       { key: 'undo', label: 'Undo button', note: 'Bring back your last swipe', icon: 'arrow-undo' },
       { key: 'shakeUndo', label: 'Shake to undo', note: 'Shake the phone to bring back your last swipe', icon: 'phone-portrait' },

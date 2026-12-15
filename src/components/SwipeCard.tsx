@@ -22,7 +22,7 @@ import { FileCardFace } from './FileView';
 import { AppCardFace } from './AppView';
 import { AudioCardFace } from './AudioView';
 
-export type Dir = 'left' | 'right' | 'up';
+export type Dir = 'left' | 'right' | 'up' | 'down';
 export type CardHandle = { swipe: (dir: Dir) => void };
 
 type Props = {
@@ -38,15 +38,18 @@ type Props = {
   cats?: string[];
   fav?: boolean;
   allowUp?: boolean;
+  /** Where a swipe down saves the card. Without it, a swipe down springs back. */
+  downLabel?: string;
 };
 
-export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPress, ref, player, albumName, cats, fav, allowUp = true }: Props) {
+export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPress, ref, player, albumName, cats, fav, allowUp = true, downLabel }: Props) {
   const { width, height } = useWindowDimensions();
   // Big screens: a card should not need a drag across half a monitor.
   const threshold = Math.min(width * 0.28, 170);
   const upThreshold = Math.min(height * 0.16, 150);
   const tx = useSharedValue(enterFrom === 'left' ? -width * 1.4 : enterFrom === 'right' ? width * 1.4 : 0);
-  const ty = useSharedValue(enterFrom === 'up' ? -height : 0);
+  const ty = useSharedValue(enterFrom === 'up' ? -height : enterFrom === 'down' ? height : 0);
+  const allowDown = !!downLabel;
   const d = useSharedValue(depth);
   const isTop = depth === 0;
 
@@ -70,8 +73,8 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPres
 
   const fly = (dir: Dir) => {
     const cfg = { duration: 260 };
-    if (dir === 'up') {
-      ty.value = withTiming(-height * 1.2, cfg, (f) => {
+    if (dir === 'up' || dir === 'down') {
+      ty.value = withTiming((dir === 'up' ? -1 : 1) * height * 1.2, cfg, (f) => {
         'worklet';
         if (f) scheduleOnRN(done, dir);
       });
@@ -97,12 +100,14 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPres
       'worklet';
       const absX = Math.abs(e.translationX);
       const goUp = allowUp && (e.translationY < -upThreshold || e.velocityY < -1100) && absX < threshold;
-      const goRight = !goUp && (e.translationX > threshold || e.velocityX > 900);
-      const goLeft = !goUp && (e.translationX < -threshold || e.velocityX < -900);
-      if (goUp) {
-        ty.value = withTiming(-height * 1.2, { duration: 220 }, (f) => {
+      const goDown = !goUp && allowDown && (e.translationY > upThreshold || e.velocityY > 1100) && absX < threshold;
+      const goRight = !goUp && !goDown && (e.translationX > threshold || e.velocityX > 900);
+      const goLeft = !goUp && !goDown && (e.translationX < -threshold || e.velocityX < -900);
+      if (goUp || goDown) {
+        const dir = goUp ? 'up' : 'down';
+        ty.value = withTiming((goUp ? -1 : 1) * height * 1.2, { duration: 220 }, (f) => {
           'worklet';
-          if (f) scheduleOnRN(done, 'up');
+          if (f) scheduleOnRN(done, dir);
         });
       } else if (goRight || goLeft) {
         const dir = goRight ? 'right' : 'left';
@@ -164,6 +169,12 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPres
       interpolate(ty.value, [-upThreshold, -20], [1, 0], Extrapolation.CLAMP) *
       interpolate(Math.abs(tx.value), [0, threshold], [1, 0], Extrapolation.CLAMP),
   }));
+  const saveStyle = useAnimatedStyle(() => ({
+    opacity:
+      interpolate(ty.value, [20, upThreshold], [0, 1], Extrapolation.CLAMP) *
+      interpolate(Math.abs(tx.value), [0, threshold], [1, 0], Extrapolation.CLAMP),
+  }));
+  const glowSave = useAnimatedStyle(() => ({ opacity: interpolate(ty.value, [0, upThreshold], [0, 0.6], Extrapolation.CLAMP) }));
   const glowKeep = useAnimatedStyle(() => ({ opacity: interpolate(tx.value, [0, threshold], [0, 0.6], Extrapolation.CLAMP) }));
   const glowDel = useAnimatedStyle(() => ({ opacity: interpolate(tx.value, [-threshold, 0], [0.6, 0], Extrapolation.CLAMP) }));
   const glowFav = useAnimatedStyle(() => ({ opacity: interpolate(ty.value, [-upThreshold, 0], [0.6, 0], Extrapolation.CLAMP) }));
@@ -187,6 +198,7 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPres
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.keep }, glowKeep]} />
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.del }, glowDel]} />
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.gold }, glowFav]} />
+        {allowDown && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.glow, { borderColor: colors.accent2 }, glowSave]} />}
 
         <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(7,7,13,0.95)']} style={styles.bottomShade} />
 
@@ -199,6 +211,14 @@ export function SwipeCard({ item, depth, enterFrom, onSwiped, onOpen, onLongPres
         <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampFav, favStyle]}>
           <Text style={[styles.stampText, { color: colors.gold }]}>★ FAV</Text>
         </Animated.View>
+        {allowDown && (
+          <Animated.View pointerEvents="none" style={[styles.stamp, styles.stampSave, saveStyle]}>
+            <Ionicons name="arrow-down" size={26} color={colors.accent2} />
+            <Text style={[styles.stampText, styles.stampSaveText]} numberOfLines={1}>
+              {downLabel}
+            </Text>
+          </Animated.View>
+        )}
 
         {item.isVideo && (
           <View style={styles.videoBadge} pointerEvents="none">
@@ -284,6 +304,9 @@ const styles = StyleSheet.create({
   stampKeep: { left: 24, borderColor: colors.keep },
   stampDel: { right: 24, borderColor: colors.del },
   stampFav: { alignSelf: 'center', top: undefined, bottom: 130, borderColor: colors.gold },
+  // Swipe down: the name of the album or list, top center, where the card is heading away from.
+  stampSave: { alignSelf: 'center', top: 140, maxWidth: '84%', flexDirection: 'row', alignItems: 'center', gap: 8, borderColor: colors.accent2, backgroundColor: 'rgba(7,7,13,0.62)' },
+  stampSaveText: { color: colors.accent2, fontSize: 24, letterSpacing: 0.5, flexShrink: 1 },
   stampText: { fontSize: 34, fontWeight: '900', letterSpacing: 3 },
   videoBadge: {
     position: 'absolute',
