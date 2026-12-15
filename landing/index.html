@@ -514,7 +514,7 @@ html:not(.js) .pin__visual { height: auto; position: static; display: grid; } ht
 .foot__letter { display: grid; gap: var(--space-md); max-width: 30ch; font-size: var(--text-lead); }
 .foot__sign { font-size: var(--text-md); color: var(--color-muted); }
 .foot__word { margin-top: var(--space-2xl); font-size: var(--text-giant); font-weight: 600; letter-spacing: -0.045em; line-height: 0.8; white-space: nowrap; text-align: center; user-select: none; -webkit-user-select: none; }
-.foot__word { padding-top: 0.24em; margin-top: calc(var(--space-2xl) - 0.24em); -webkit-mask: linear-gradient(to bottom, var(--color-ink) 55%, transparent 100%) 0 0 / 100% 100% no-repeat; mask: linear-gradient(to bottom, var(--color-ink) 55%, transparent 100%) 0 0 / 100% 100% no-repeat; }
+.foot__word { padding-block: 0.24em 0.3em; margin-block: calc(var(--space-2xl) - 0.24em) -0.08em; -webkit-mask: linear-gradient(to right, var(--color-ink) 30%, transparent 100%) 0 0 / 100% 100% no-repeat; mask: linear-gradient(to right, var(--color-ink) 30%, transparent 100%) 0 0 / 100% 100% no-repeat; }
 .foot__word span { display: inline-block; transition: transform 500ms var(--ease-spring); will-change: transform; }
 </style>
   <div class="container">
@@ -708,7 +708,7 @@ html:not(.js) .pin__visual { height: auto; position: static; display: grid; } ht
     const up = () => { held = false; r.classList.remove('is-held'); }; r.addEventListener('pointerup', up); r.addEventListener('pointercancel', up);
   });
 
-  /* footer wordmark: Skia (CanvasKit) paints a grain mask, so the word thins out into sand at the bottom.
+  /* footer wordmark: Skia (CanvasKit) paints a grain mask, so the word blows away into sand from left to right.
      It loads only when the footer comes near. Until then, or if it fails, the CSS gradient mask stays. */
   const grainWord = () => {
     const el = $('#word'); let CK, fx, url, timer;
@@ -716,13 +716,14 @@ html:not(.js) .pin__visual { height: auto; position: static; display: grid; } ht
       uniform float2 res; uniform float seed;
       float hash(float2 p) { p = fract(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       half4 main(float2 xy) {
-        float t = xy.y / res.y;
-        float fade = 1.0 - smoothstep(0.52, 1.0, t);
+        float t = xy.x / res.x;
+        float fade = 1.0 - smoothstep(0.3, 1.12, t);
         float fine = hash(floor(xy) + seed);
-        float coarse = hash(floor(xy / 3.0) + seed * 1.7);
-        float n = mix(fine, coarse, 0.35);
-        float a = smoothstep(n - 0.22, n + 0.22, fade * 1.44 - 0.22);
-        a *= 1.0 - 0.2 * fine * smoothstep(0.0, 0.5, t);
+        // Wind-blown: coarser grains stretch sideways, the way sand leaves a card.
+        float streak = hash(floor(xy / (float2(7.0, 2.0) * clamp(res.x / 1200.0, 0.4, 1.0))) + seed * 1.7);
+        float n = mix(fine, streak, 0.4);
+        float a = smoothstep(n - 0.2, n + 0.2, fade * 1.4 - 0.2);
+        a *= 1.0 - 0.22 * fine * smoothstep(0.0, 0.4, t);
         return half4(a);
       }`;
     const paint = () => {
