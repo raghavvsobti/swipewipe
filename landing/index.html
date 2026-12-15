@@ -514,6 +514,7 @@ html:not(.js) .pin__visual { height: auto; position: static; display: grid; } ht
 .foot__letter { display: grid; gap: var(--space-md); max-width: 30ch; font-size: var(--text-lead); }
 .foot__sign { font-size: var(--text-md); color: var(--color-muted); }
 .foot__word { margin-top: var(--space-2xl); font-size: var(--text-giant); font-weight: 600; letter-spacing: -0.045em; line-height: 0.8; white-space: nowrap; text-align: center; user-select: none; -webkit-user-select: none; }
+.foot__word { padding-top: 0.24em; margin-top: calc(var(--space-2xl) - 0.24em); -webkit-mask: linear-gradient(to bottom, var(--color-ink) 55%, transparent 100%) 0 0 / 100% 100% no-repeat; mask: linear-gradient(to bottom, var(--color-ink) 55%, transparent 100%) 0 0 / 100% 100% no-repeat; }
 .foot__word span { display: inline-block; transition: transform 500ms var(--ease-spring); will-change: transform; }
 </style>
   <div class="container">
@@ -706,6 +707,51 @@ html:not(.js) .pin__visual { height: auto; position: static; display: grid; } ht
     r.addEventListener('pointermove', (e) => { if (held) r.scrollLeft = s0 - (e.clientX - x0); });
     const up = () => { held = false; r.classList.remove('is-held'); }; r.addEventListener('pointerup', up); r.addEventListener('pointercancel', up);
   });
+
+  /* footer wordmark: Skia (CanvasKit) paints a grain mask, so the word thins out into sand at the bottom.
+     It loads only when the footer comes near. Until then, or if it fails, the CSS gradient mask stays. */
+  const grainWord = () => {
+    const el = $('#word'); let CK, fx, url, timer;
+    const SKSL = `
+      uniform float2 res; uniform float seed;
+      float hash(float2 p) { p = fract(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      half4 main(float2 xy) {
+        float t = xy.y / res.y;
+        float fade = 1.0 - smoothstep(0.52, 1.0, t);
+        float fine = hash(floor(xy) + seed);
+        float coarse = hash(floor(xy / 3.0) + seed * 1.7);
+        float n = mix(fine, coarse, 0.35);
+        float a = smoothstep(n - 0.22, n + 0.22, fade * 1.44 - 0.22);
+        a *= 1.0 - 0.2 * fine * smoothstep(0.0, 0.5, t);
+        return half4(a);
+      }`;
+    const paint = () => {
+      const r = el.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
+      if (!w || !h) return;
+      const surface = CK.MakeSurface(w, h); if (!surface) return;
+      const shader = fx.makeShader([w, h, 7]), p = new CK.Paint();
+      p.setShader(shader); surface.getCanvas().clear(CK.TRANSPARENT); surface.getCanvas().drawPaint(p);
+      const img = surface.makeImageSnapshot(), bytes = img.encodeToBytes();
+      [p, shader, img, surface].forEach((o) => o.delete());
+      if (!bytes) return;
+      const next = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+      el.style.webkitMask = el.style.mask = `url(${next}) 0 0 / 100% 100% no-repeat`;
+      if (url) URL.revokeObjectURL(url); url = next;
+    };
+    const start = () => {
+      const tag = document.createElement('script'); tag.src = 'canvaskit.js';
+      tag.onload = () => window.CanvasKitInit({ locateFile: (f) => f }).then((ck) => {
+        CK = ck; fx = CK.RuntimeEffect.Make(SKSL); if (!fx) return;
+        paint(); addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(paint, 200); });
+        if (document.fonts) document.fonts.ready.then(paint);
+      }).catch(() => {});
+      document.head.appendChild(tag);
+    };
+    if (!('IntersectionObserver' in window)) return start();
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: '900px' });
+    io.observe(el);
+  };
+  grainWord();
 
   /* footer wordmark: letters duck away from the pointer */
   const word = $('#word'); word.innerHTML = [...word.textContent].map((c) => `<span>${c}</span>`).join('');
