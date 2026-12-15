@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SwipeWipe">
+  <rect width="64" height="64" rx="15" fill="#15181d"/>
+  <rect x="25" y="13" width="26" height="36" rx="6" fill="#f5d33b" transform="rotate(11 38 49)"/>
+  <rect x="19" y="14" width="26" height="36" rx="6" fill="#f8f5ea" transform="rotate(-12 32 50)"/>
+  <circle cx="10.5" cy="45.5" r="2.6" fill="#f26a5e"/>
+  <circle cx="8" cy="36.5" r="1.8" fill="#f26a5e"/>
+  <circle cx="13.5" cy="53" r="1.4" fill="#f26a5e"/>
+</svg>
