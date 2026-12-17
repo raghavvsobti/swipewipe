@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   push:
     branches: [main]
-    # The website lives in landing/ and needs no app build.
+    # The website lives in landing/ and needs no app build. A push with no changed files starts no build either.
     paths-ignore: ['landing/**']
   workflow_dispatch:
 
