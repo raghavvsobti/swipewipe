@@ -512,10 +512,10 @@ html:not(.js) .pin__visual { height: auto; position: static; display: grid; } ht
     <div><h2 data-reveal>Your storage is full of maybes.</h2><p class="lead" data-reveal style="--i:1">Pick a screen and start deciding.</p></div>
     <div>
       <div class="get__list">
-        <a class="btn" href="https://github.com/raghavvsobti/swipewipe/releases" data-magnet data-cursor="link">Android <span>APK</span></a>
-        <a class="btn" href="https://github.com/raghavvsobti/swipewipe/releases" data-magnet data-cursor="link">Mac <span>Apple Silicon or Intel</span></a>
-        <a class="btn" href="https://github.com/raghavvsobti/swipewipe/releases" data-magnet data-cursor="link">Windows <span>Installer</span></a>
-        <a class="btn" href="https://github.com/raghavvsobti/swipewipe/releases" data-magnet data-cursor="link">iPhone <span>IPA, install by sideload</span></a>
+        <a class="btn" data-download="android" href="https://github.com/raghavvsobti/swipewipe/raw/apk/SwipeWipe.apk" data-magnet data-cursor="link">Android <span>APK</span></a>
+        <a class="btn" data-download="mac" href="https://github.com/raghavvsobti/swipewipe/releases" data-magnet data-cursor="link">Mac <span>Apple Silicon or Intel</span></a>
+        <a class="btn" data-download="windows" href="https://github.com/raghavvsobti/swipewipe/releases" data-magnet data-cursor="link">Windows <span>Installer</span></a>
+        <a class="btn" data-download="ios" href="https://github.com/raghavvsobti/swipewipe/releases" data-magnet data-cursor="link">iPhone <span>IPA, install by sideload</span></a>
       </div>
       <p class="get__note">The Mac and Windows builds are unsigned for now, so the system asks before the first launch.</p>
     </div>
@@ -786,5 +786,6 @@ html:not(.js) .pin__visual { height: auto; position: static; display: grid; } ht
   $$('[data-reveal]').forEach((el) => io.observe(el));
 })();
 </script>
+<script src="download.js"></script>
 </body>
 </html>
