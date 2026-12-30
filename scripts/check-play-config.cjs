@@ -9,7 +9,7 @@ try {
   const play = config({ config: expo });
   assert.equal(play.android.package, expo.android.package);
   for (const permission of ['MANAGE_EXTERNAL_STORAGE', 'QUERY_ALL_PACKAGES',
-    'REQUEST_DELETE_PACKAGES', 'PACKAGE_USAGE_STATS', 'REQUEST_INSTALL_PACKAGES']) {
+    'REQUEST_DELETE_PACKAGES', 'PACKAGE_USAGE_STATS', 'REQUEST_INSTALL_PACKAGES', 'SYSTEM_ALERT_WINDOW']) {
     const name = 'android.permission.' + permission;
     assert.ok(!play.android.permissions.includes(name));
     assert.ok(play.android.blockedPermissions.includes(name));
