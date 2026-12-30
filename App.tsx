@@ -1,4 +1,4 @@
-import { IS_DESKTOP } from './src/platform';
+import { IS_DESKTOP, IS_PLAY } from './src/platform';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -40,11 +40,12 @@ export default function App() {
 
   useEffect(() => {
     AsyncStorage.getItem(MODE_KEY)
-      .then((m) => setModeState(m === 'files' || m === 'audio' || m === 'apps' || m === 'phone' ? m : 'photos'))
+      .then((m) => setModeState(m === 'audio' || (!IS_PLAY && (m === 'files' || m === 'apps' || m === 'phone')) ? m : 'photos'))
       .catch(() => setModeState('photos'));
   }, []);
 
   const setMode = (m: Mode) => {
+    if (IS_PLAY && (m === 'files' || m === 'apps' || m === 'phone')) return;
     setModeState(m);
     AsyncStorage.setItem(MODE_KEY, m).catch(() => {});
   };
