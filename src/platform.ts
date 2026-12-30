@@ -1,5 +1,8 @@
 import { Platform } from 'react-native';
 
+/** Play releases omit modes which require restricted Android permissions. */
+export const IS_PLAY = Platform.OS === 'android' && process.env.EXPO_PUBLIC_SWIPEWIPE_PLAY === '1';
+export const PLAY_OFF = { filesMode: false, appsMode: false, phoneMode: false } as const;
 export const IS_IOS = Platform.OS === 'ios';
 /** The Mac and Windows app: the web build inside the desktop shell. */
 export const IS_DESKTOP = Platform.OS === 'web';
