@@ -1,15 +1,34 @@
 {
-  "cli": { "version": ">= 16.0.0", "appVersionSource": "local" },
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
   "build": {
     "production": {
-      "ios": { "image": "latest" },
+      "ios": {
+        "image": "latest"
+      },
       "autoIncrement": false
     },
     "simulator": {
-      "ios": { "simulator": true }
+      "ios": {
+        "simulator": true
+      }
+    },
+    "play": {
+      "distribution": "store",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_SWIPEWIPE_PLAY": "1"
+      },
+      "autoIncrement": true
     }
   },
   "submit": {
-    "production": { "ios": {} }
+    "production": {
+      "ios": {}
+    }
   }
 }
