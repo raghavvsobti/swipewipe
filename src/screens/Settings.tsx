@@ -1,5 +1,5 @@
 import { IgnoreFolders } from '../components/IgnoreFolders';
-import { DESKTOP_OFF, IOS_OFF, IS_DESKTOP, IS_IOS } from '../platform';
+import { DESKTOP_OFF, IOS_OFF, IS_DESKTOP, IS_IOS, IS_PLAY, PLAY_OFF } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Columns, useLayout } from '../layout';
@@ -156,7 +156,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
           </View>
         </View>
 
-        {SECTIONS.map((sec) => (IS_IOS || IS_DESKTOP ? { ...sec, rows: sec.rows.filter((r) => !(r.key in (IS_IOS ? IOS_OFF : DESKTOP_OFF))) } : sec)).filter((sec) => sec.rows.length > 0).map((sec) => (
+        {SECTIONS.map((sec) => (IS_PLAY || IS_IOS || IS_DESKTOP ? { ...sec, rows: sec.rows.filter((r) => !(r.key in (IS_PLAY ? PLAY_OFF : IS_IOS ? IOS_OFF : DESKTOP_OFF))) } : sec)).filter((sec) => sec.rows.length > 0).map((sec) => (
           <View key={sec.title}>
             <Text style={[styles.section, wide && styles.sectionWide]}>{wide ? sec.title : sec.title.toUpperCase()}</Text>
             <View style={styles.card}>
@@ -193,7 +193,7 @@ export function Settings({ onBack }: { onBack: () => void }) {
               <Row icon="play" label="Replay tutorial" note="Watch the walkthrough again" />
             </Pressable>
             <View style={styles.sep} />
-{!IS_IOS && !IS_DESKTOP && (
+{!IS_PLAY && !IS_IOS && !IS_DESKTOP && (
               <>
             <Pressable onPress={() => { tap(); openUsageAccess().catch(() => {}); }}>
               <Row icon="analytics" label="Usage access for apps" note="Lets Apps mode sort by least used. Turn on SwipeWipe in the list." />
