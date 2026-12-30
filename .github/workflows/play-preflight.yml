@@ -34,7 +34,7 @@ jobs:
           curl --fail --silent --show-error --location https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o /tmp/bundletool.jar
           aab=android/app/build/outputs/bundle/release/app-release.aab
           java -jar /tmp/bundletool.jar dump manifest --bundle="$aab" > /tmp/play-manifest.xml
-          if grep -E 'android.permission.(MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES|REQUEST_DELETE_PACKAGES|PACKAGE_USAGE_STATS|REQUEST_INSTALL_PACKAGES)' /tmp/play-manifest.xml; then
+          if grep -E 'android.permission.(MANAGE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES|REQUEST_DELETE_PACKAGES|PACKAGE_USAGE_STATS|REQUEST_INSTALL_PACKAGES|SYSTEM_ALERT_WINDOW)' /tmp/play-manifest.xml; then
             echo "::error::Restricted permission found in candidate manifest"; exit 1
           fi
           java -jar /tmp/bundletool.jar dump config --bundle="$aab" > /tmp/play-bundle-config.txt
