@@ -1,3 +1,4 @@
+import { IS_PLAY } from '../platform';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useState } from 'react';
@@ -22,7 +23,7 @@ import { GradientButton, tap } from './ui';
 type Demo = 'welcome' | 'left' | 'right' | 'up' | 'tap' | 'organize' | 'trash' | 'streak';
 
 const STEPS: { demo: Demo; title: string; text: string }[] = [
-  { demo: 'welcome', title: 'Welcome to SwipeWipe', text: 'Clean your gallery and files one card at a time. This takes 30 seconds.' },
+  { demo: 'welcome', title: 'Welcome to SwipeWipe', text: IS_PLAY ? 'Clean your gallery one card at a time. This takes 30 seconds.' : 'Clean your gallery and files one card at a time. This takes 30 seconds.' },
   { demo: 'left', title: 'Swipe left to wipe', text: 'The card goes to the trash. Nothing gets deleted until you empty it.' },
   { demo: 'right', title: 'Swipe right to keep', text: 'Kept cards never show up again.' },
   { demo: 'up', title: 'Swipe up to favorite', text: 'Favorites live in your Library.' },
