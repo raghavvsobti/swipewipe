@@ -5,6 +5,7 @@ const restricted = [
   'android.permission.REQUEST_DELETE_PACKAGES',
   'android.permission.PACKAGE_USAGE_STATS',
   'android.permission.REQUEST_INSTALL_PACKAGES',
+  'android.permission.SYSTEM_ALERT_WINDOW',
 ];
 module.exports = ({ config }) => {
   if (process.env.EXPO_PUBLIC_SWIPEWIPE_PLAY !== '1') return config;
